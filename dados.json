@@ -1,0 +1,107 @@
+{
+ "LEIA": "Valores que o complemento Sala imersiva lê; o código só guarda a regra. `ao_soltar.propriedade` é a propriedade personalizada que marca, na coleção do asset, o que fazer quando ela é solta na cena: o valor é a parte da hierarquia liberada com Library Override (SELECTED, CONTENT ou SELECTED_AND_CONTENT, como no menu do Outliner). `montagem/montar_sala.py` grava essa propriedade na Sala lendo este arquivo, e o nuvens-blender (`asset.marcar`), em cada peça de nuvem. `ao_soltar.propriedade_do_lugar` é a propriedade que, verdadeira, faz a coleção liberada ficar no lugar dela na biblioteca, e não onde foi solta: as peças de nuvem a têm, a Sala não. `visor` diz como o visor da sala acha a sala (objeto com `propriedade_da_sala`), as câmeras (filhas dela com `propriedade_da_superficie`), o piso (a superfície `superficie_do_piso`, que vai embaixo da fita), o ponto de vista (filho cujo nome começa com `ponto_de_vista`) e os nomes que ele cria: a câmera do olho, só quando o artista pede Olhar do ponto de vista (`nome_do_olhar`), a imagem da fita ao vivo (`nome_da_imagem`), a da sala simulada, vista do olho (`nome_do_olho`), a do render (`nome_do_render`), a da vista de 360° chapada, do olho do público no centro da sala (`nome_da_vista_360`, com o botão `rotulo_da_360_no_cabecalho`; ela vai do chão, bem embaixo do olho, até `teto_na_360_graus` acima do ponto mais alto das paredes, sem o resto do teto) e a tela do Blender, que nenhuma janela mostra, cuja 3D View desenha o visor (`nome_da_fonte`). `escala` é a fração da resolução da sala de partida, para o visor desenhar e para Renderizar a fita; `shading_de_partida` é o shading (um tipo do Viewport Shading do Blender) para o qual a sala simulada volta quando o artista escolhe o Rendered com um motor que não desenha fora da tela, como o Cycles; `recorte_do_olho_m` são as distâncias mínima e máxima que o olho enxerga, na vista do visor e na câmera do olho; `campo_graus` (padrão, mínimo, máximo), `inclinacao_maxima_graus` e `inclinacao_do_piso_graus` são os mesmos do Visor da sala da Unity. `atraso_s` é quanto o visor espera depois da mudança de quadro para renderizar. `redesenhar_no_play`, ligado, faz o visor acompanhar o play da linha do tempo, refazendo as superfícies a cada quadro (a reprodução fica mais lenta); desligado, ele só se atualiza quando o play para. `passadas_do_visor` são as passadas do Eevee (as Samples da janela) com que o visor desenha no Material Preview e no Rendered; a cena volta às dela logo depois, e a vista principal só recomeça a acumular. `graus_por_pixel` é quanto o olho gira para cada pixel que o mouse ou o trackpad arrasta na vista do olho. `graus_por_passo_da_roda` é quanto o campo de visão abre ou fecha a cada passo da roda do mouse ou da pinça no trackpad, nessa vista. `fracao_da_divisao` é a parte da área que fica com o visor quando os botões Sala e Fita dividem a área em que foram apertados; `intervalo_da_janela_s` é de quanto em quanto tempo o complemento confere se a área da fita mudou de tamanho, para encaixá-la de novo, e se o shading do visor mudou. Na vista do olho, o complemento desenha por cima da cena as arestas da sala, a letra de cada parede e o teto: as superfícies são os filhos da sala com nome `prefixo_da_superficie` seguido da superfície (a mesma da câmera), a letra é a última palavra dela, e o teto é o piso levado à altura das paredes. `cor_das_arestas`, `cor_das_letras` e `cor_do_teto` são RGBA de 0 a 1; `letras_acima_do_topo_px` é a distância, em pixels, entre o topo da parede e a letra, que fica acima dele, fora da parede. A fita mostra a sala como o público a vê, com todas as superfícies na mesma escala (pelas medidas em metros do sala.json), e não nos pixels de cada projetor. Nela, as paredes vêm na ordem da sala a partir da `primeira_parede_da_fita` (o padrão; o artista escolhe outra no painel, em *Começar por*), e o piso fica embaixo, centrado sob a parede junto da qual fica a borda de cima da imagem dele (`piso.topo_junto_a`, no sala.json). Por cima da imagem, o complemento desenha o contorno de cada parede e do piso (`cor_das_divisorias`, `espessura_das_divisorias_px`) e a letra de cada parede acima dela, ligados e desligados no painel (*Divisórias*, *Letras*). `fracao_da_area_na_fita` é quanto da área a fita ocupa ao abrir a Fita e quando a área dela muda de tamanho; além disso, a altura das letras acima das paredes sobra em cima e embaixo. A Sala é a sala simulada, vista do olho: cada superfície mostra o pedaço dela na fita, como o público a verá projetada. O olho anda pela sala com W, A, S, D ou as setas, `passo_do_olho_m` metros por toque, e para a `margem_das_paredes_m` metros das paredes. `inverter_arrasto` é o padrão do botão *Inverter arrasto*: ligado, arrastar com o mouse ou o trackpad vira o olho para o lado contrário (para a direita, o olho vira para a esquerda; para cima, olha para baixo); desligado, o olho vira para o lado do arrasto. A porta (`porta` no sala.json) é desenhada na vista do olho e na fita, com o contorno do vão e a barra, em `cor_da_porta` (RGBA) e `espessura_da_porta_px`, ligada e desligada no painel (*Porta*). `cor_fora_da_sala` (RGB de 0 a 1) é o fundo da Sala, que só aparece sem o teto. `rotulo_no_cabecalho`, em `visor`, é o título curto do botão no cabeçalho da 3D View, e `rotulo_da_fita_no_cabecalho`, o do botão da Fita; no painel, ficam os nomes completos. `biblioteca` é a biblioteca de assets que o complemento põe nas preferências do Blender enquanto está ligado: o nome dela no Asset Browser (`nome`), a pasta, dentro do complemento, com a Sala (`pasta`), e o jeito de importar (`importar_como`, um Import Method do Blender): APPEND, para cada projeto ficar com a própria cópia da Sala, porque a pasta de um complemento instalado muda de máquina para máquina e um vínculo para ela quebraria no computador do vizinho. `sala_na_memoria` é a sala do visor de uma cena que não tem a Sala no arquivo, só a câmera da sala inteira como câmera da cena (as cenas do storyboard do Filme da Nuvem): o complemento traz a `colecao` do `arquivo` da pasta da `biblioteca` só para a memória, fora de qualquer cena, marca a coleção e os objetos com a `propriedade`, põe a câmera da sala inteira dela onde está a da cena quando o visor a pede e a tira antes de salvar.",
+ "ao_soltar": {
+  "propriedade": "nuvens_ao_soltar",
+  "propriedade_do_lugar": "nuvens_no_lugar"
+ },
+ "visor": {
+  "rotulo_no_cabecalho": "Sala",
+  "rotulo_da_fita_no_cabecalho": "Fita",
+  "rotulo_da_360_no_cabecalho": "360",
+  "nome_da_vista_360": "Visor da sala (360)",
+  "teto_na_360_graus": 10.0,
+  "nome_da_fonte": "Visor da sala (fonte)",
+  "propriedade_da_sala": "sala_da_unity",
+  "propriedade_da_superficie": "superficie_da_sala",
+  "superficie_do_piso": "Piso",
+  "ponto_de_vista": "Ponto de vista",
+  "nome_do_olhar": "Olhar do ponto de vista",
+  "nome_da_imagem": "Visor da sala",
+  "nome_do_olho": "Visor da sala (olho)",
+  "nome_do_render": "Visor da sala (render)",
+  "escala": 0.25,
+  "campo_graus": [
+   70.0,
+   20.0,
+   160.0
+  ],
+  "inclinacao_maxima_graus": 89.0,
+  "inclinacao_do_piso_graus": 70.0,
+  "atraso_s": 0.2,
+  "redesenhar_no_play": true,
+  "passadas_do_visor": 1,
+  "shading_de_partida": "SOLID",
+  "recorte_do_olho_m": [
+   0.05,
+   500.0
+  ],
+  "graus_por_pixel": 0.2,
+  "graus_por_passo_da_roda": 2.0,
+  "fracao_da_divisao": 0.5,
+  "intervalo_da_janela_s": 0.5,
+  "prefixo_da_superficie": "Superfície · ",
+  "cor_das_arestas": [
+   1.0,
+   1.0,
+   1.0,
+   0.6
+  ],
+  "espessura_das_arestas_px": 1.5,
+  "cor_das_letras": [
+   1.0,
+   1.0,
+   1.0,
+   0.9
+  ],
+  "tamanho_das_letras_px": 28,
+  "letras_acima_do_topo_px": 12,
+  "cor_do_teto": [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ],
+  "cor_das_divisorias": [
+   1.0,
+   1.0,
+   1.0,
+   0.6
+  ],
+  "espessura_das_divisorias_px": 1.5,
+  "primeira_parede_da_fita": "Parede D",
+  "fracao_da_area_na_fita": 0.92,
+  "cor_da_porta": [
+   1.0,
+   0.75,
+   0.2,
+   0.9
+  ],
+  "espessura_da_porta_px": 2.0,
+  "passo_do_olho_m": 0.25,
+  "inverter_arrasto": true,
+  "margem_das_paredes_m": 0.3,
+  "cor_fora_da_sala": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "biblioteca": {
+  "nome": "Sala imersiva",
+  "pasta": "biblioteca",
+  "importar_como": "APPEND"
+ },
+ "sala_na_memoria": {
+  "propriedade": "sala_do_visor_na_memoria",
+  "arquivo": "Sala.blend",
+  "colecao": "Sala"
+ },
+ "velocidade": {
+  "metros_por_segundo": 0.8,
+  "graus_por_segundo": 5.0,
+  "folga": 1.05,
+  "salto_metros": 2.0,
+  "salto_graus": 20.0,
+  "trecho_minimo_quadros": 12
+ }
+}

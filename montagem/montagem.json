@@ -1,0 +1,51 @@
+{
+ "LEIA": "O que `montar_sala.py` usa para montar a Sala, o asset que o complemento leva na pasta `biblioteca/`. `arquivo` é onde ela é gravada, dentro do repositório; `colecao` é a coleção que vira asset, com o `titulo` na descrição, no `catalogo` do Asset Browser e com a propriedade de soltar do dados.json valendo `ao_soltar`. A miniatura desenha as arestas das superfícies em `cor_das_superficies` e a pirâmide de cada câmera do visor, até `alcance_das_cameras_m`, em `cor_das_cameras`, vistas de `azimute_graus` e `elevacao_graus`, num quadrado de `lado_px` com `margem` livre em volta e linhas de `espessura_px`. Em `montagem`: os nomes e a hierarquia são os da Sala que vinha do sala-unity, para as cenas que a liberaram com Library Override continuarem acompanhando o arquivo; `rumo_da_primeira_parede` é para onde fica a primeira parede do sala.json, vista do centro (um rumo no chão); `sensor_mm`, `corte_da_camera_m` e `tamanho_da_camera` são das cinco câmeras do visor; os tamanhos dos vazios são só de desenho na 3D View. `camera_da_sala_inteira` é a câmera do render final (sala_camera.osl), com o `nome` e os parâmetros do artista de partida: alongamento, perto e aproximação. O horizonte de partida não fica aqui: `montar_sala.py` o calcula do sala.json, a altura do olho do público acima da base da imagem sobre a altura da projeção, para a Sala nova partir da vista do público (com alongamento 100).",
+ "arquivo": "biblioteca/Sala.blend",
+ "colecao": "Sala",
+ "titulo": "Sala imersiva: quatro paredes, piso, as cinco câmeras do visor e a câmera da sala inteira, do render final",
+ "catalogo": "Sala",
+ "ao_soltar": "SELECTED_AND_CONTENT",
+ "miniatura": {
+  "lado_px": 256,
+  "azimute_graus": -60.0,
+  "elevacao_graus": 35.0,
+  "margem": 0.06,
+  "cor_das_superficies": [
+   0.85,
+   0.85,
+   0.85
+  ],
+  "cor_das_cameras": [
+   1.0,
+   0.7,
+   0.15
+  ],
+  "alcance_das_cameras_m": 2.2,
+  "espessura_px": 2
+ },
+ "montagem": {
+  "objeto_da_sala": "Sala",
+  "objeto_das_medidas": "Sala.001",
+  "prefixo_da_camera": "Câmera · ",
+  "rumo_da_primeira_parede": [
+   0.0,
+   -1.0,
+   0.0
+  ],
+  "sensor_mm": 36.0,
+  "corte_da_camera_m": [
+   0.05,
+   500.0
+  ],
+  "tamanho_da_camera": 0.4,
+  "tamanho_do_vazio_da_sala": 0.5,
+  "tamanho_do_vazio_das_medidas": 1.0,
+  "tamanho_do_ponto_de_vista": 0.1,
+  "camera_da_sala_inteira": {
+   "nome": "Câmera da sala inteira",
+   "alongamento": 100.0,
+   "perto": 0.5,
+   "aproximacao": 1.0
+  }
+ }
+}

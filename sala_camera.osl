@@ -1,0 +1,110 @@
+/* Câmera da sala inteira numa imagem só, como a fita do visor: as quatro paredes lado a lado em cima, na ordem da sala
+ * (A, B, C, D) a partir da `primeira`, e o piso embaixo, sob a parede A. Cada pixel vira o ponto dele na parede ou no
+ * piso, e o raio sai do olho, a mesma conta de docs/nuvens/cenarios/sala.py.
+ *
+ * Dois tipos de parâmetro. Os da sala (medidas, olho do público, tamanhos em pixels) vêm do sala.json do complemento Sala imersiva: o
+ * complemento os escreve na câmera ao abrir o arquivo e antes de cada render, e o render.py antes de desenhar; mudados à
+ * mão, voltam; a `primeira` vem do Começar por do visor da cena. Os do artista (horizonte, alongamento, perto, aproximação) são da câmera de cada parada e se animam. Os
+ * padrões abaixo só existem porque o OSL pede um valor.
+ *
+ * Referencial da sala: x aponta para a parede A, y para a D, z para cima, com a origem no chão, no meio da sala. O objeto
+ * da câmera fica no chão da sala (no vazio da parada), com os eixos da sala, e o raio sai do olho do público, `olho` acima
+ * dele. No espaço da câmera do Cycles o z aponta para a frente (o -z do Blender), por isso o z sai trocado. */
+
+shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes A e C, em metros. Vem do sala.json do complemento Sala imersiva" ]],
+              float largura = 5.0 [[ string help = "Comprimento das paredes B e D, em metros. Vem do sala.json do complemento Sala imersiva" ]],
+              float altura = 3.0 [[ string help = "Altura projetada nas paredes, em metros. Vem do sala.json do complemento Sala imersiva" ]],
+              float olho = 1.6 [[ string help = "Altura dos olhos do público acima do chão da sala, em metros: de onde sai o raio. Vem do sala.json do complemento Sala imersiva" ]],
+              float horizonte = 0.6667 [[ string help = "Onde fica o horizonte na parede: 0 embaixo, 1 em cima. Mais baixo, os prédios sobem na parede", float min = 0.0, float max = 1.0 ]],
+              float alongamento = 100.0 [[ string help = "Quanto a imagem se alonga na vertical, em %: com 100, como o olho do público vê; acima de 100, os prédios ficam mais altos e mais perto", float min = 10.0, float max = 1000.0 ]],
+              float perto = 0.5 [[ string help = "Corte de perto, em metros a partir do olho: o que estiver mais perto não aparece", float min = 0.0 ]],
+              int px_longa = 1500 [[ string help = "Largura da parede A na imagem, em pixels. Vem do sala.json do complemento Sala imersiva" ]],
+              int px_curta = 750 [[ string help = "Largura da parede B na imagem, em pixels. Vem do sala.json do complemento Sala imersiva" ]],
+              int px_altura = 450 [[ string help = "Altura das paredes na imagem, em pixels. Vem do sala.json do complemento Sala imersiva" ]],
+              int px_piso = 750 [[ string help = "Altura do piso na imagem, em pixels. Vem do sala.json do complemento Sala imersiva" ]],
+              int px_largura = 4500 [[ string help = "Largura da imagem inteira, em pixels: a das quatro paredes ou mais, até o múltiplo do master. Vem do sala.json do complemento Sala imersiva" ]],
+              int px_largura_do_piso = 1500 [[ string help = "Largura do piso na imagem, em pixels. Vem do sala.json do complemento Sala imersiva" ]],
+              int primeira = 0 [[ string help = "A parede que abre a fita, à esquerda: a posição dela no sala.json (0 a A, 1 a B, 2 a C, 3 a D). Vem do Começar por do visor da cena", int min = 0, int max = 3 ]],
+              float aproximacao = 1.0 [[ string help = "Com 1, a fita é a volta inteira da sala; acima de 1, cada tela mostra menos e maior, como uma lente mais fechada", float min = 0.01 ]],
+              output point position = 0.0,
+              output vector direction = 0.0,
+              output color throughput = 1.0)
+{
+  /* O desenho: paredes de `altura * 100 / alongamento` metros, com o olho do desenho na fração `horizonte` delas. */
+  float altura_desenhada = altura * 100.0 / alongamento;
+  float olho_desenhado = horizonte * altura_desenhada;
+  point r = camera_shader_raster_position();
+  float W = px_largura;
+  float H = px_altura + px_piso;
+  float px = r[0] * W;
+  float de_cima = (1.0 - r[1]) * H;
+  vector d = vector(0.0, 0.0, -1.0);
+
+  /* As paredes da esquerda para a direita, a partir da `primeira`: a parede do pixel, onde ela começa e onde começa a A,
+   * sob a qual fica o piso. As paredes pares (A, C) têm `px_longa`, as ímpares (B, D) `px_curta`. As colunas depois da
+   * última parede, até `px_largura`, ficam pretas. */
+  int parede = 0;
+  float inicio = 0.0;
+  float inicio_da_a = 0.0;
+  float x = 0.0;
+  for (int k = 0; k < 4; k++) {
+    int i = (primeira + k) % 4;
+    float largura_px = (i % 2 == 0) ? px_longa : px_curta;
+    if (i == 0)
+      inicio_da_a = x;
+    if (px >= x && (px < x + largura_px || k == 3)) {
+      parede = i;
+      inicio = x;
+    }
+    x += largura_px;
+  }
+
+  if (de_cima < px_altura && px >= x) {
+    throughput = color(0.0);
+  }
+  else if (de_cima < px_altura) {
+    float v = (altura_desenhada - olho_desenhado) - de_cima / px_altura * altura_desenhada;
+    if (parede == 0) {
+      float u = ((px - inicio) / px_longa - 0.5) * comprimento;
+      d = vector(largura / 2.0, -u, v);
+    }
+    else if (parede == 1) {
+      float u = ((px - inicio) / px_curta - 0.5) * largura;
+      d = vector(-u, -comprimento / 2.0, v);
+    }
+    else if (parede == 2) {
+      float u = ((px - inicio) / px_longa - 0.5) * comprimento;
+      d = vector(-largura / 2.0, u, v);
+    }
+    else {
+      float u = ((px - inicio) / px_curta - 0.5) * largura;
+      d = vector(u, comprimento / 2.0, v);
+    }
+  }
+  else {
+    /* O piso centrado sob a A, sem sair da imagem: a conta de dados.Sala.lugares_no_master. */
+    float x0 = clamp(inicio_da_a + floor((px_longa - px_largura_do_piso) / 2.0), 0.0, max(0.0, W - px_largura_do_piso));
+    if (px < x0 || px > x0 + px_largura_do_piso) {
+      throughput = color(0.0);
+    }
+    else {
+      float u = ((px - x0) / px_largura_do_piso - 0.5) * comprimento;
+      float desce = (de_cima - px_altura) / px_piso * largura;
+      d = vector(largura / 2.0 - desce, -u, -olho_desenhado);
+    }
+  }
+  /* Aproximação: o eixo que sai do olho para a tela fica mais longo, como uma lente mais fechada; com 1 a fita é a volta
+   * inteira da sala, e acima de 1 cada tela mostra menos e maior. */
+  if (de_cima < px_altura) {
+    if (parede % 2 == 0)
+      d[0] *= aproximacao;
+    else
+      d[1] *= aproximacao;
+  }
+  else {
+    d[2] *= aproximacao;
+  }
+  vector n = normalize(d);
+  direction = vector(n[0], n[1], -n[2]);
+  position = point(0.0, 0.0, -olho) + direction * perto;
+}

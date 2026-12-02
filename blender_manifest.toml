@@ -1,0 +1,32 @@
+schema_version = "1.0.0"
+
+id = "sala_imersiva"
+version = "1.9.0"
+name = "Sala imersiva"
+tagline = "Sala pronta para soltar, visor das cinco telas e render da fita"
+maintainer = "LInA - Projeto ITA"
+type = "add-on"
+
+blender_version_min = "5.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "Grava as imagens das cinco câmeras que o visor junta"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "/.git",
+  "/*.zip",
+  "/testes/",
+  "/montagem/",
+  "/README.md",
+  "/pytest.ini",
+  "/.gitignore",
+  "/.pytest_cache/",
+  "/.ruff_cache/",
+]

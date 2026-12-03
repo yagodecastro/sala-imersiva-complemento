@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sala-imersiva-complemento"
+version = "1.9.0"
+description = "Definicao canonica da Sala Imersiva (dados, marcadores, OSL e biblioteca)"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+packages = ["sala_imersiva_complemento", "sala_imersiva_complemento.biblioteca"]
+package-dir = { "sala_imersiva_complemento" = "." }
+include-package-data = true
+
+[tool.setuptools.package-data]
+sala_imersiva_complemento = ["*.json", "*.osl", "biblioteca/*.blend", "biblioteca/*.txt"]

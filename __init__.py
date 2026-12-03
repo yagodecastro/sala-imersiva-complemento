@@ -14,27 +14,27 @@ Cada parte é um módulo com register e unregister:
 - renderizar: o que sai pelo motor da cena e cria coisas no arquivo: Renderizar a fita e as câmeras da cena.
 - marcas: as arestas da sala, a letra de cada parede e o teto, desenhados por cima da vista do olho do visor.
 """
-from . import (
-    ao_soltar,
-    ao_vivo,
-    biblioteca,
-    camera_da_sala,
-    marcas,
-    renderizar,
-    sala_na_memoria,
-    velocidade,
-    visor,
-    vista_360,
-)
-
-PARTES = (biblioteca, ao_soltar, camera_da_sala, sala_na_memoria, visor, ao_vivo, vista_360, renderizar, marcas, velocidade)
+def _partes() -> tuple[object, ...]:
+    from . import (
+        ao_soltar,
+        ao_vivo,
+        biblioteca,
+        camera_da_sala,
+        marcas,
+        renderizar,
+        sala_na_memoria,
+        velocidade,
+        visor,
+        vista_360,
+    )
+    return (biblioteca, ao_soltar, camera_da_sala, sala_na_memoria, visor, ao_vivo, vista_360, renderizar, marcas, velocidade)
 
 
 def register() -> None:
-    for parte in PARTES:
+    for parte in _partes():
         parte.register()
 
 
 def unregister() -> None:
-    for parte in reversed(PARTES):
+    for parte in reversed(_partes()):
         parte.unregister()

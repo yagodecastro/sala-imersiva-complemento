@@ -33,6 +33,7 @@ from collections.abc import Callable
 
 import bpy
 import gpu
+import numpy as np
 from gpu_extras.batch import batch_for_shader
 from mathutils import Matrix
 
@@ -169,7 +170,9 @@ def tela_da_fita(cena: bpy.types.Scene) -> bpy.types.Image:
         imagem.scale(largura, altura)
     else:
         return imagem
-    imagem.pixels.foreach_set([0.0, 0.0, 0.0, 1.0] * (largura * altura))
+    pixels = np.zeros((altura, largura, 4), dtype=np.float32)
+    pixels[..., 3] = 1.0
+    imagem.pixels.foreach_set(pixels.ravel())
     imagem.update()
     return imagem
 

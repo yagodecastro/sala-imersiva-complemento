@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sala_imersiva"
-version = "1.9.0"
+version = "1.9.1"
 name = "Sala imersiva"
 tagline = "Sala pronta para soltar, visor das cinco telas e render da fita"
 maintainer = "LInA - Projeto ITA"

@@ -15,3 +15,6 @@ include-package-data = true
 
 [tool.setuptools.package-data]
 sala_imersiva_complemento = ["*.json", "*.osl", "biblioteca/*.blend", "biblioteca/*.txt"]
+
+[dependency-groups]
+dev = ["pytest", "numpy"]

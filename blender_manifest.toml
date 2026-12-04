@@ -27,6 +27,8 @@ paths_exclude_pattern = [
   "/README.md",
   "/pytest.ini",
   "/pyproject.toml",
+  "/uv.lock",
+  "/.venv/",
   "/build/",
   "/*.egg-info/",
   "/.gitignore",

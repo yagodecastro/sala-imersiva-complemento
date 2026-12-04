@@ -9,7 +9,63 @@
  *
  * Referencial da sala: x aponta para a parede A, y para a D, z para cima, com a origem no chão, no meio da sala. O objeto
  * da câmera fica no chão da sala (no vazio da parada), com os eixos da sala, e o raio sai do olho do público, `olho` acima
- * dele. No espaço da câmera do Cycles o z aponta para a frente (o -z do Blender), por isso o z sai trocado. */
+ * dele. No espaço da câmera do Cycles o z aponta para a frente (o -z do Blender), por isso o z sai trocado.
+ *
+ * Per-surface artist camera: each surface (A, B, C, D, floor) either uses the room formula above or, with `<s>_camera` = 1,
+ * shoots the ray exactly as that artist's perspective or orthographic camera would for the same pixel of an image the size of
+ * the surface's region in the strip (square pixels, as the per-surface render draws it). The `<s>_*` inputs are the artist
+ * camera's world transform (location and the three axis columns of matrix_world), type, orthographic scale, lens, sensor,
+ * sensor fit, shift and clip start, wired by drivers from that camera. The ray is built in world space and moved into Cycles
+ * camera space with the room camera's own
+ * transform (`transform("common", "camera", ...)`), so it holds for any placement of the room camera object. */
+
+/* The ray of a perspective or orthographic camera through the point (u, v) of a w x h pixel image, u to the right and v up,
+ * both in [0, 1], following Blender's viewplane: `sensor_fit` picks the fitted side, which spans lens over sensor for a
+ * perspective camera and `ortho_scale` metres for an orthographic one, and the shift is in units of that side. Returns the ray
+ * in world space with the origin on the camera's near clip plane, as Cycles places it. */
+void artist_ray(float u, float v, float w, float h, point location, vector axis_x, vector axis_y, vector axis_z, int ortho,
+                float ortho_scale, float lens, float sensor_width, float sensor_height, int sensor_fit, float shift_x,
+                float shift_y, float clip_start, output point origin, output vector direction)
+{
+  int horizontal = (sensor_fit == 1) || (sensor_fit == 0 && w >= h);
+  float sensor = (sensor_fit == 2) ? sensor_height : sensor_width;
+  float fitted = ortho ? ortho_scale : sensor / lens;
+  float extent_x = horizontal ? fitted : fitted * w / h;
+  float extent_y = horizontal ? fitted * h / w : fitted;
+  float x = (u - 0.5) * extent_x + shift_x * fitted;
+  float y = (v - 0.5) * extent_y + shift_y * fitted;
+  vector right = normalize(axis_x);
+  vector up = normalize(axis_y);
+  vector forward = -normalize(axis_z);
+  if (ortho) {
+    direction = forward;
+    origin = location + x * right + y * up + forward * clip_start;
+  }
+  else {
+    direction = normalize(x * right + y * up + forward);
+    origin = location + direction * (clip_start / dot(direction, forward));
+  }
+}
+
+#define ARTIST_CAMERA_PARAMS(s, nome) \
+  int s##_camera = 0 [[ string help = nome ": 0 pela conta da sala; 1 pela câmera do artista, com os parâmetros " #s "_* ligados a ela por drivers", int min = 0, int max = 1 ]], \
+  point s##_lugar = point(0.0, 0.0, 0.0) [[ string help = nome ", câmera do artista: o lugar dela no mundo (a coluna 3 da matrix_world)" ]], \
+  vector s##_eixo_x = vector(1.0, 0.0, 0.0) [[ string help = nome ", câmera do artista: o eixo X dela no mundo (a coluna 0 da matrix_world)" ]], \
+  vector s##_eixo_y = vector(0.0, 1.0, 0.0) [[ string help = nome ", câmera do artista: o eixo Y dela no mundo (a coluna 1 da matrix_world)" ]], \
+  vector s##_eixo_z = vector(0.0, 0.0, 1.0) [[ string help = nome ", câmera do artista: o eixo Z dela no mundo (a coluna 2 da matrix_world); ela olha para o -Z" ]], \
+  int s##_tipo = 0 [[ string help = nome ", câmera do artista: o Type (0 Perspective, 1 Orthographic)", int min = 0, int max = 1 ]], \
+  float s##_escala_orto = 6.0 [[ string help = nome ", câmera do artista: o Orthographic Scale, em metros", float min = 0.001 ]], \
+  float s##_lente = 50.0 [[ string help = nome ", câmera do artista: a distância focal (Focal Length), em mm", float min = 0.001 ]], \
+  float s##_sensor_largura = 36.0 [[ string help = nome ", câmera do artista: a largura do sensor (Sensor Width), em mm", float min = 0.001 ]], \
+  float s##_sensor_altura = 24.0 [[ string help = nome ", câmera do artista: a altura do sensor (Sensor Height), em mm", float min = 0.001 ]], \
+  int s##_ajuste = 0 [[ string help = nome ", câmera do artista: o Sensor Fit (0 Auto, 1 Horizontal, 2 Vertical)", int min = 0, int max = 2 ]], \
+  float s##_deslocamento_x = 0.0 [[ string help = nome ", câmera do artista: o Shift X" ]], \
+  float s##_deslocamento_y = 0.0 [[ string help = nome ", câmera do artista: o Shift Y" ]], \
+  float s##_perto = 0.1 [[ string help = nome ", câmera do artista: o Clip Start, em metros", float min = 0.0 ]]
+
+#define ARTIST_RAY(s, u, v, w, h) \
+  artist_ray(u, v, w, h, s##_lugar, s##_eixo_x, s##_eixo_y, s##_eixo_z, s##_tipo == 1, s##_escala_orto, s##_lente, s##_sensor_largura, s##_sensor_altura, \
+             s##_ajuste, s##_deslocamento_x, s##_deslocamento_y, s##_perto, ray_origin, ray_direction)
 
 shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes A e C, em metros. Vem do sala.json do complemento Sala imersiva" ]],
               float largura = 5.0 [[ string help = "Comprimento das paredes B e D, em metros. Vem do sala.json do complemento Sala imersiva" ]],
@@ -26,6 +82,12 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
               int px_largura_do_piso = 1500 [[ string help = "Largura do piso na imagem, em pixels. Vem do sala.json do complemento Sala imersiva" ]],
               int primeira = 0 [[ string help = "A parede que abre a fita, à esquerda: a posição dela no sala.json (0 a A, 1 a B, 2 a C, 3 a D). Vem do Começar por do visor da cena", int min = 0, int max = 3 ]],
               float aproximacao = 1.0 [[ string help = "Com 1, a fita é a volta inteira da sala; acima de 1, cada tela mostra menos e maior, como uma lente mais fechada", float min = 0.01 ]],
+              ARTIST_CAMERA_PARAMS(a, "Parede A"),
+              ARTIST_CAMERA_PARAMS(b, "Parede B"),
+              ARTIST_CAMERA_PARAMS(c, "Parede C"),
+              ARTIST_CAMERA_PARAMS(d, "Parede D"),
+              ARTIST_CAMERA_PARAMS(piso, "Piso"),
+              float perto_desta_camera = 0.0 [[ string help = "Clip Start desta câmera da sala inteira, ligado a ele por driver. O Cycles começa cada raio a essa distância do ponto de saída; a superfície pela câmera do artista recua o ponto de saída na mesma medida, para o corte ser só o Clip Start do artista", float min = 0.0 ]],
               output point position = 0.0,
               output vector direction = 0.0,
               output color throughput = 1.0)
@@ -39,6 +101,11 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
   float px = r[0] * W;
   float de_cima = (1.0 - r[1]) * H;
   vector d = vector(0.0, 0.0, -1.0);
+  int pela_camera = 0;
+  point ray_origin = 0.0;
+  vector ray_direction = 0.0;
+  point artist_origin = 0.0;
+  vector artist_direction = 0.0;
 
   /* As paredes da esquerda para a direita, a partir da `primeira`: a parede do pixel, onde ela começa e onde começa a A,
    * sob a qual fica o piso. As paredes pares (A, C) têm `px_longa`, as ímpares (B, D) `px_curta`. As colunas depois da
@@ -63,6 +130,23 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
     throughput = color(0.0);
   }
   else if (de_cima < px_altura) {
+    float largura_px = (parede % 2 == 0) ? px_longa : px_curta;
+    int segue = (parede == 0) ? a_camera : (parede == 1) ? b_camera : (parede == 2) ? c_camera : d_camera;
+    if (segue == 1) {
+      float u = (px - inicio) / largura_px;
+      float v = 1.0 - de_cima / px_altura;
+      if (parede == 0)
+        ARTIST_RAY(a, u, v, largura_px, px_altura);
+      else if (parede == 1)
+        ARTIST_RAY(b, u, v, largura_px, px_altura);
+      else if (parede == 2)
+        ARTIST_RAY(c, u, v, largura_px, px_altura);
+      else
+        ARTIST_RAY(d, u, v, largura_px, px_altura);
+      artist_origin = ray_origin;
+      artist_direction = ray_direction;
+      pela_camera = 1;
+    }
     float v = (altura_desenhada - olho_desenhado) - de_cima / px_altura * altura_desenhada;
     if (parede == 0) {
       float u = ((px - inicio) / px_longa - 0.5) * comprimento;
@@ -87,6 +171,12 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
     if (px < x0 || px > x0 + px_largura_do_piso) {
       throughput = color(0.0);
     }
+    else if (piso_camera == 1) {
+      ARTIST_RAY(piso, (px - x0) / px_largura_do_piso, 1.0 - (de_cima - px_altura) / px_piso, px_largura_do_piso, px_piso);
+      artist_origin = ray_origin;
+      artist_direction = ray_direction;
+      pela_camera = 1;
+    }
     else {
       float u = ((px - x0) / px_largura_do_piso - 0.5) * comprimento;
       float desce = (de_cima - px_altura) / px_piso * largura;
@@ -107,4 +197,10 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
   vector n = normalize(d);
   direction = vector(n[0], n[1], -n[2]);
   position = point(0.0, 0.0, -olho) + direction * perto;
+  if (pela_camera == 1) {
+    /* Cycles starts the ray `perto_desta_camera` (the room camera's own clip start) past the returned position, measured in
+     * camera space; stepping back by that much leaves the artist's clip start as the only cut. */
+    direction = normalize(transform("common", "camera", artist_direction));
+    position = transform("common", "camera", artist_origin) - direction * perto_desta_camera;
+  }
 }

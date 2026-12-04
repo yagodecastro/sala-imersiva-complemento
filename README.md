@@ -46,7 +46,7 @@ O zip leva o código, os JSON, o `sala_camera.osl` e a `biblioteca/`; ficam de f
 ## Testes
 
 ```bash
-uv run --with pytest pytest -q
+uv run --with pytest --with numpy pytest -q
 ```
 
 Os testes ficam em `testes/` e carregam só os módulos que não dependem do Blender. A raiz é o pacote da extensão, que só importa dentro do Blender; o `testes/raiz_sem_pacote.py`, ligado no `pytest.ini`, faz o pytest coletá-la como pasta comum.

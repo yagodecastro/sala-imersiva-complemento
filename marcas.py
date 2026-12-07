@@ -18,7 +18,7 @@ _desenhos: list[tuple[type, object]] = []
 
 
 def superficies(sala: bpy.types.Object) -> dict[str, list[Vector]]:
-    """Os cantos de cada superfície da sala, no mundo, pelo nome dela (o mesmo da câmera: "Parede A", "Piso")."""
+    """Os cantos de cada superfície da sala, no mundo, pelo nome dela (o da propriedade da câmera dela: "Parede A", "Piso")."""
     cantos: dict[str, list[Vector]] = {}
     for filho in sala.children:
         if filho.type != "MESH" or not filho.name.startswith(VISOR.prefixo_da_superficie):

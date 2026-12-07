@@ -1,11 +1,12 @@
 """Monta a Sala (`arquivo` do montagem.json) a partir das medidas do sala.json e a marca como asset, com a miniatura e o
 catálogo da pasta `biblioteca/`, que o complemento põe no Asset Browser.
 
-No olho do público, no centro da sala, uma câmera por superfície, cada uma enquadrando a sua superfície inteira: a lente e o
-deslocamento saem da distância do olho à superfície e de onde ficam as bordas dela. As paredes vêm na ordem da fita, a primeira no
-`rumo_da_primeira_parede` e cada uma à direita da anterior, para quem está dentro; o piso, com a borda de cima da imagem junto da
-parede `topo_junto_a`. As superfícies entram como contorno, e cada câmera leva a resolução e o lugar dela no master (o formato que
-o sala.json define) e a anamorfose. Junto, a câmera da sala inteira, a do render final (sala_camera.osl).
+No olho do público, no centro da sala, uma câmera por superfície (Câmera A a D nas paredes e Câmera E no piso), cada uma
+enquadrando a sua superfície inteira: a lente e o deslocamento saem da distância do olho à superfície e de onde ficam as bordas
+dela. As paredes vêm na ordem da fita, a primeira no `rumo_da_primeira_parede` e cada uma à direita da anterior, para quem está
+dentro; o piso, com a borda de cima da imagem junto da parede `topo_junto_a`. As superfícies entram como contorno, e cada câmera
+leva a resolução e o lugar dela no master (o formato que o sala.json define) e a anamorfose. Junto, a câmera da sala inteira, a
+do render final (sala_camera.osl).
 
 Confere que gravar não mudou a Sala: objetos, pais, posições, câmeras, propriedades e vértices, lidos antes e depois.
 

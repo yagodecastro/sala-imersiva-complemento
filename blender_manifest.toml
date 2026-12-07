@@ -14,7 +14,7 @@ license = [
 ]
 
 [permissions]
-files = "Grava as imagens das cinco câmeras que o visor junta"
+files = "Grava as imagens das Câmeras A a E que o visor junta"
 
 [build]
 paths_exclude_pattern = [

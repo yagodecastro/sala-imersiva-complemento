@@ -1,6 +1,6 @@
 # sala-imersiva-complemento
 
-O complemento do Blender da sala imersiva do ITA: a extensão *Sala imersiva* (`sala_imersiva`, Blender 5.2). A raiz do repositório é a pasta da extensão. O render e a montagem dos filmes ficam no `sala-imersiva-blender`, que não importa nada daqui, nem este complemento de lá (a partir de 02/12/2026; até então moravam no mesmo repositório). Serve a qualquer filme da sala. Até a versão 1.21.0 do *Nuvens do LInA* (`lina-ufc/nuvens-lina`), estas partes moravam lá; o Nuvens do LInA 2.0.0 ficou só com as nuvens de pontos e desenha as peças do Modo leve no visor deste complemento quando os dois estão ligados.
+O complemento do Blender da sala imersiva do ITA: a extensão *Sala imersiva* (`sala_imersiva`, Blender 5.2). A raiz do repositório é a pasta da extensão. O render e a montagem dos filmes ficam no `sala-imersiva-blender`, que não importa nada daqui, nem este complemento de lá (a partir de 02/12/2026; até então moravam no mesmo repositório). Serve a qualquer filme da sala. Até a versão 1.21.0 do *Nuvens do LInA* (`yagodecastro/nuvens-lina`), estas partes moravam lá; o Nuvens do LInA 2.0.0 ficou só com as nuvens de pontos e desenha as peças do Modo leve no visor deste complemento quando os dois estão ligados.
 
 ## O que faz
 

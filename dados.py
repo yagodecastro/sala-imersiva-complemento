@@ -19,6 +19,8 @@ class Visor:
     propriedade_da_sala: str
     propriedade_da_superficie: str
     superficie_do_piso: str
+    rotulo_da_camera: str
+    letra_da_camera_do_piso: str
     ponto_de_vista: str
     nome_do_olhar: str
     nome_da_imagem: str
@@ -266,6 +268,7 @@ def visor(arquivo: Path = ARQUIVO) -> Visor:
     if len(campo) != 3 or not campo[1] <= campo[0] <= campo[2]:
         raise ValueError(f"visor.campo_graus precisa de (padrão, mínimo, máximo), com o padrão entre os dois; veio {campo}")
     return Visor(str(v["propriedade_da_sala"]), str(v["propriedade_da_superficie"]), str(v["superficie_do_piso"]),
+                 str(v["rotulo_da_camera"]), str(v["letra_da_camera_do_piso"]),
                  str(v["ponto_de_vista"]), str(v["nome_do_olhar"]), str(v["nome_da_imagem"]), str(v["nome_do_olho"]),
                  str(v["nome_do_render"]),
                  float(v["escala"]),
@@ -281,6 +284,14 @@ def visor(arquivo: Path = ARQUIVO) -> Visor:
                  float(v["margem_das_paredes_m"]), _rgb(v["cor_fora_da_sala"]), str(v["rotulo_no_cabecalho"]),
                  str(v["rotulo_da_fita_no_cabecalho"]), str(v["nome_da_fonte"]), str(v["nome_da_vista_360"]),
                  str(v["rotulo_da_360_no_cabecalho"]), float(v["teto_na_360_graus"]))
+
+
+def nome_da_camera(visor: Visor, superficie: str) -> str:
+    """O nome da câmera de uma superfície para quem lê: Câmera A a D nas paredes (a letra é a última palavra do nome da
+    parede) e Câmera E no piso."""
+    if superficie == visor.superficie_do_piso:
+        return visor.rotulo_da_camera + visor.letra_da_camera_do_piso
+    return visor.rotulo_da_camera + superficie.split()[-1]
 
 
 def sala(arquivo: Path = ARQUIVO_DA_SALA) -> Sala:

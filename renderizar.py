@@ -6,7 +6,8 @@ cria nada; tudo o que fica no arquivo nasce aqui, só quando o artista pede.
   câmera comum que dá a mesma imagem da câmera da sala inteira, a do render final (`camera_da_sala.enquadramentos`, a mesma
   do visor), com o Horizonte, o Alongamento, a Aproximação e o Perto dela no quadro atual. Essa câmera é temporária, com o
   nome `nome_do_render`, e sai do arquivo no fim.
-- Olhar pela superfície: a câmera de uma parede ou do piso vira a câmera da cena, com a resolução dela.
+- Olhar pela câmera: a câmera de uma parede (Câmera A a D) ou do piso (Câmera E) vira a câmera da cena, com a resolução
+  dela.
 - Olhar do ponto de vista: a câmera do olho do público (`nome_do_olhar`), presa ao ponto de vista da sala, posta onde o
   olho do visor está naquele momento, vira a câmera da cena. Mexer no olho do visor depois não a move; apertar de novo a
   traz para o olho.
@@ -22,6 +23,7 @@ import numpy as np
 from mathutils import Matrix
 
 from . import camera_da_sala, marcadores, sala_na_memoria, visor
+from .dados import nome_da_camera
 from .visor import SALA, VISOR
 
 SEM_SALA_NO_ARQUIVO = ("Esta cena não tem a Sala no arquivo: o visor usa uma sala só na memória, e as câmeras dela não servem "
@@ -168,8 +170,9 @@ class SALA_OT_renderizar_fita(bpy.types.Operator):
 
 class SALA_OT_olhar_pela_superficie(bpy.types.Operator):
     bl_idname = "sala.olhar_pela_superficie"
-    bl_label = "Olhar pela superfície"
-    bl_description = "Faz da câmera desta superfície a câmera da cena, com a resolução dela, e olha por ela"
+    bl_label = "Olhar pela câmera"
+    bl_description = ("Faz desta câmera (Câmera A a D, das paredes, ou Câmera E, do piso) a câmera da cena, com a "
+                      "resolução dela, e olha por ela")
 
     superficie: bpy.props.StringProperty()
 
@@ -183,7 +186,7 @@ class SALA_OT_olhar_pela_superficie(bpy.types.Operator):
             self.report({"ERROR"}, str(erro))
             return {"CANCELLED"}
         if camera is None:
-            self.report({"ERROR"}, f'Sem câmera para "{self.superficie}".')
+            self.report({"ERROR"}, f'Sem a {nome_da_camera(VISOR, self.superficie)} ({self.superficie}).')
             return {"CANCELLED"}
         por_camera(contexto.scene, camera, 1.0)
         if contexto.space_data is not None and contexto.space_data.type == "VIEW_3D":
@@ -228,10 +231,11 @@ class SALA_PT_render(bpy.types.Panel):
             layout.label(text=str(erro), icon="ERROR")
             return
         coluna = layout.column(align=True)
-        coluna.label(text="Olhar pela superfície")
+        coluna.label(text="Olhar pela câmera")
         for camera in cameras:
             nome = camera[VISOR.propriedade_da_superficie]
-            coluna.operator(SALA_OT_olhar_pela_superficie.bl_idname, text=nome).superficie = nome
+            rotulo = nome_da_camera(VISOR, nome)
+            coluna.operator(SALA_OT_olhar_pela_superficie.bl_idname, text=rotulo).superficie = nome
 
 
 class SALA_PT_render_na_imagem(bpy.types.Panel):

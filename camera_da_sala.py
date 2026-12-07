@@ -9,7 +9,7 @@ render, antes de desenhar. A `primeira` é a do *Começar por* do visor de cada 
 A câmera de um arquivo feito com um `sala_camera.osl` mais antigo recebe o deste complemento, compilado de novo, ao abrir e
 antes de cada render (`atualizar_o_osl`), como o artista faria recarregando o texto; os valores dela ficam.
 
-As cinco câmeras das superfícies da Sala ("Câmera · Parede A" e as outras, irmãs da câmera da sala inteira) seguem o
+As cinco câmeras das superfícies da Sala (Câmera A a D nas paredes e Câmera E no piso, irmãs da câmera da sala inteira) seguem o
 enquadramento dela (`seguir_na_cena`): a lente, o deslocamento e o corte de cada uma saem da mesma conta do visor
 (`enquadramentos`), com o Horizonte, o Alongamento, a Aproximação e o Perto da câmera da sala inteira no quadro atual, e a
 proporção de pixel da cena, quando ela olha por uma superfície, também. O lugar e o giro delas não mudam: o olho do público

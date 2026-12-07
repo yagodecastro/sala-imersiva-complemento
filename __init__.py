@@ -5,7 +5,7 @@ Cada parte é um módulo com register e unregister:
 - ao_soltar: a coleção marcada (a Sala, as peças de nuvem do Nuvens) chega liberada com Library Override quando é solta do
   Asset Browser.
 - camera_da_sala: as medidas do sala.json na câmera da sala inteira (sala_camera.osl), ao abrir e antes de cada render, e o
-  enquadramento dela nas câmeras das cinco superfícies.
+  enquadramento dela nas câmeras das cinco superfícies (Câmera A a D nas paredes e Câmera E no piso).
 - sala_na_memoria: a sala do visor de uma cena sem a Sala no arquivo, só com a câmera da sala inteira, trazida só para a
   memória enquanto o arquivo está aberto e tirada antes de salvar.
 - visor: o editor do visor da sala: a janela com a sala simulada, vista do olho do público, e a fita das cinco telas.

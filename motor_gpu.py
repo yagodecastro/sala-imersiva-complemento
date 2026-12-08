@@ -563,10 +563,10 @@ def _pack_point_lights(lights: Iterable[tuple[tuple[float, float, float], float,
     chosen = ranked[:_POINT_LIGHTS_CAP]
     pos_data: list[float] = []
     col_data: list[float] = []
-    inv_4pi = 1.0 / (4.0 * math.pi)
+    inv_lambert = 1.0 / (8.0 * math.pi * math.pi)
     for _, pos, radius, col, energy in chosen:
         pos_data.extend((pos[0], pos[1], pos[2], max(radius, 0.25)))
-        col_data.extend((col[0], col[1], col[2], energy * inv_4pi))
+        col_data.extend((col[0], col[1], col[2], energy * inv_lambert))
     pad = _POINT_LIGHTS_CAP - len(chosen)
     if pad > 0:
         pos_data.extend((0.0, 0.0, 0.0, 1.0) * pad)
@@ -661,9 +661,9 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
                 vec4 pr = u_lights.pos_radius[i];
                 vec3 diff = pr.xyz - wp.xyz;
                 float d2 = dot(diff, diff);
-                if (d2 < 900.0) {
+                if (d2 < 225.0) {
                     float d = sqrt(d2);
-                    float fade = clamp(1.0 - d / 30.0, 0.0, 1.0);
+                    float fade = clamp(1.0 - d / 15.0, 0.0, 1.0);
                     vec4 ce = u_lights.col_energy[i];
                     pl += ce.rgb * (ce.a * fade / (d2 + pr.w * pr.w));
                 }

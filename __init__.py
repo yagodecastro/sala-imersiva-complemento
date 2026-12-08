@@ -21,13 +21,14 @@ def _partes() -> tuple[object, ...]:
         biblioteca,
         camera_da_sala,
         marcas,
+        motor_gpu,
         renderizar,
         sala_na_memoria,
         velocidade,
         visor,
         vista_360,
     )
-    return (biblioteca, ao_soltar, camera_da_sala, sala_na_memoria, visor, ao_vivo, vista_360, renderizar, marcas, velocidade)
+    return (biblioteca, ao_soltar, camera_da_sala, sala_na_memoria, visor, ao_vivo, vista_360, renderizar, marcas, velocidade, motor_gpu)
 
 
 def register() -> None:

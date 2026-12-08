@@ -463,7 +463,7 @@ def _find_color_ramp(socket: bpy.types.NodeSocket, depth: int = 0) -> bpy.types.
 
 
 def _world_colors(world: bpy.types.World | None) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]:
-    default = (0.05, 0.05, 0.06)
+    default = (0.0, 0.0, 0.0)
     if world is None:
         return default, default, default, default
     if not (world.use_nodes and world.node_tree is not None):

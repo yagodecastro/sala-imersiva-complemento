@@ -690,8 +690,10 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
             return ref <= d ? 1.0 : u_params.shadow_params.z;
         }}
         void main() {{
-            {discard_line}float sh = sample_shadow(v_shadow_pos);
-            vec3 rgb = v_col.rgb * (vec3(sh) + v_point_light + vec3(v_glow * u_params.post_params.z));
+            {discard_line}vec3 base_light = u_params.shadow_params.x < 0.5
+                ? u_params.ambient_col.rgb
+                : vec3(sample_shadow(v_shadow_pos));
+            vec3 rgb = v_col.rgb * (base_light + v_point_light + vec3(v_glow * u_params.post_params.z));
             fragColor = vec4(rgb, v_depth);
         }}
         """
@@ -1091,7 +1093,7 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
                 state.pt_shader.uniform_block("u_params", state.ubo)
                 state.pt_shader.uniform_block("u_lights", state.lights_ubo)
                 state.pt_shader.uniform_sampler("u_shadow_map", state.shadow_off.texture_color)
-                state.pt_shader.uniform_float("u_point_scale", proj[1][1] * h)
+                state.pt_shader.uniform_float("u_point_scale", proj[1][1] * region.height)
                 vis = _batch_bbox_in_frustum(vp_np, pt_bmins, pt_bmaxs)
                 _draw_points_instanced(state.pt_shader, state.inst_ubo, state.inst_buf, vp_np.T, lvp_t_cur, pts_list, vis)
 

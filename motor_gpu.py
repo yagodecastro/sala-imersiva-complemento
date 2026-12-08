@@ -837,9 +837,7 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
                     rgb = mix(rgb, u_params.sky_fog.rgb, clamp(fog, 0.0, u_params.sun_dir_fog.w));
                 }
             }
-            vec3 exposed = rgb * u_params.sun_col_exp.a;
-            vec3 mapped = u_params.post_params.x > 0.5 ? agx_map(exposed) : clamp(exposed, 0.0, 1.0);
-            fragColor = vec4(linear_to_srgb(mapped), 1.0);
+            fragColor = vec4(rgb * u_params.sun_col_exp.a, 1.0);
         }
         """
     )

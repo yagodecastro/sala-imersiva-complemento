@@ -900,6 +900,8 @@ class _ViewportGpuState:
 
     def __init__(self, opcoes: dados.MotorGpu) -> None:
         self.opcoes = opcoes
+        self.ponto_redondo = opcoes.ponto_redondo
+        self.malhas = opcoes.malhas
         self.cache = _GeometryCache(pt_fmt=_point_format(), mesh_fmt=_mesh_format())
         self.sh_pt_shader, self.sh_mesh_shader, self.pt_shader, self.mesh_shader, self.sky_shader, self.post_shader = _create_shaders(
             ponto_redondo=opcoes.ponto_redondo
@@ -972,11 +974,25 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
             return
 
         state: _ViewportGpuState | None = getattr(self, "_gpu_state", None)
+        opcoes = _opcoes_da_cena(depsgraph.scene)
         if state is None:
-            state = _ViewportGpuState(dados.motor_gpu())
+            state = _ViewportGpuState(opcoes)
             self._gpu_state = state
-
-        opcoes = state.opcoes
+        else:
+            state.opcoes = opcoes
+            if opcoes.ponto_redondo != state.ponto_redondo:
+                (
+                    state.sh_pt_shader,
+                    state.sh_mesh_shader,
+                    state.pt_shader,
+                    state.mesh_shader,
+                    state.sky_shader,
+                    state.post_shader,
+                ) = _create_shaders(ponto_redondo=opcoes.ponto_redondo)
+                state.ponto_redondo = opcoes.ponto_redondo
+            if opcoes.malhas != state.malhas:
+                state.cache.static_ready = False
+                state.malhas = opcoes.malhas
         pts_list, pt_bmins, pt_bmaxs, mesh_list, m_bmins, m_bmaxs, geom_changed = _collect_scene_batches(
             depsgraph, state.cache, opcoes
         )
@@ -1106,9 +1122,163 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
         state.quad.draw(state.post_shader)
 
 
+_PADRAO = dados.motor_gpu()
+
+
+def _opcoes_da_cena(scene: bpy.types.Scene) -> dados.MotorGpu:
+    pg = getattr(scene, "sala_gpu_pontos", None)
+    if pg is None:
+        return _PADRAO
+    return dados.MotorGpu(
+        malhas=bool(pg.malhas),
+        sombras=bool(pg.sombras),
+        ssao=bool(pg.ssao),
+        neblina=bool(pg.neblina),
+        tone_mapping=_PADRAO.tone_mapping,
+        geometria_dinamica=_PADRAO.geometria_dinamica,
+        tamanho_sombra=_PADRAO.tamanho_sombra,
+        distancia_luz=_PADRAO.distancia_luz,
+        extensao_luz=_PADRAO.extensao_luz,
+        alcance_luz=_PADRAO.alcance_luz,
+        vies_sombra=_PADRAO.vies_sombra,
+        sombra_pontos=float(pg.sombra_pontos),
+        sombra_malhas=float(pg.sombra_malhas),
+        luz_minima_malhas=float(pg.luz_minima_malhas),
+        fator_brilho=float(pg.fator_brilho),
+        ssao_limiar_min=_PADRAO.ssao_limiar_min,
+        ssao_limiar_max=_PADRAO.ssao_limiar_max,
+        ssao_forca=float(pg.ssao_forca),
+        neblina_maxima=float(pg.neblina_maxima),
+        ponto_min_px=float(pg.ponto_min_px),
+        ponto_max_px=float(pg.ponto_max_px),
+        ponto_sombra_max_px=_PADRAO.ponto_sombra_max_px,
+        raio_padrao=_PADRAO.raio_padrao,
+        limiar_reuso_sombra=_PADRAO.limiar_reuso_sombra,
+        max_pontos_vbo=_PADRAO.max_pontos_vbo,
+        lod_por_distancia=bool(pg.lod_por_distancia),
+        lod_distancia_m=float(pg.lod_distancia_m),
+        lod_minimo=float(pg.lod_minimo),
+        ponto_redondo=bool(pg.ponto_redondo),
+    )
+
+
+class SALA_PG_motor_gpu(bpy.types.PropertyGroup):
+    lod_por_distancia: bpy.props.BoolProperty(name="LOD por distância", default=_PADRAO.lod_por_distancia)
+    lod_distancia_m: bpy.props.FloatProperty(name="Distância cheia do LOD (m)", default=_PADRAO.lod_distancia_m, min=1.0, max=500.0)
+    lod_minimo: bpy.props.FloatProperty(name="Fração mínima do LOD", default=_PADRAO.lod_minimo, min=0.01, max=1.0)
+    ponto_min_px: bpy.props.FloatProperty(name="Tamanho mínimo do ponto (px)", default=_PADRAO.ponto_min_px, min=0.5, max=32.0)
+    ponto_max_px: bpy.props.FloatProperty(name="Tamanho máximo do ponto (px)", default=_PADRAO.ponto_max_px, min=1.0, max=128.0)
+    ponto_redondo: bpy.props.BoolProperty(name="Pontos redondos (sem Early-Z)", default=_PADRAO.ponto_redondo)
+    malhas: bpy.props.BoolProperty(name="Desenhar malhas", default=_PADRAO.malhas)
+    sombras: bpy.props.BoolProperty(name="Sombras do sol", default=_PADRAO.sombras)
+    sombra_pontos: bpy.props.FloatProperty(name="Luz na sombra dos pontos", default=_PADRAO.sombra_pontos, min=0.0, max=1.0)
+    sombra_malhas: bpy.props.FloatProperty(name="Luz na sombra das malhas", default=_PADRAO.sombra_malhas, min=0.0, max=1.0)
+    luz_minima_malhas: bpy.props.FloatProperty(name="Luz mínima das malhas", default=_PADRAO.luz_minima_malhas, min=0.0, max=1.0)
+    fator_brilho: bpy.props.FloatProperty(name="Fator de brilho (glow)", default=_PADRAO.fator_brilho, min=0.0, max=10.0)
+    ssao: bpy.props.BoolProperty(name="Oclusão ambiente (SSAO)", default=_PADRAO.ssao)
+    ssao_forca: bpy.props.FloatProperty(name="Intensidade do SSAO", default=_PADRAO.ssao_forca, min=0.0, max=1.0)
+    neblina: bpy.props.BoolProperty(name="Neblina do World", default=_PADRAO.neblina)
+    neblina_maxima: bpy.props.FloatProperty(name="Opacidade máxima da neblina", default=_PADRAO.neblina_maxima, min=0.0, max=1.0)
+
+
+class SALA_OT_restaurar_motor_gpu(bpy.types.Operator):
+    bl_idname = "sala.restaurar_motor_gpu"
+    bl_label = "Restaurar padrão"
+    bl_description = "Volta todas as opções do Sala GPU (Pontos) para os valores de dados.json"
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        pg = getattr(context.scene, "sala_gpu_pontos", None)
+        if pg is None:
+            return {"CANCELLED"}
+        padrao = dados.motor_gpu()
+        for campo in (
+            "lod_por_distancia", "lod_distancia_m", "lod_minimo", "ponto_min_px", "ponto_max_px", "ponto_redondo",
+            "malhas", "sombras", "sombra_pontos", "sombra_malhas", "luz_minima_malhas", "fator_brilho",
+            "ssao", "ssao_forca", "neblina", "neblina_maxima",
+        ):
+            setattr(pg, campo, getattr(padrao, campo))
+        return {"FINISHED"}
+
+
+class _PainelMotorGpu(bpy.types.Panel):
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "render"
+    COMPAT_ENGINES = {"SALA_GPU_PONTOS"}
+
+    @classmethod
+    def poll(cls, context: bpy.types.Context) -> bool:
+        return context.engine in cls.COMPAT_ENGINES
+
+
+class SALA_PT_gpu_pontos_lod(_PainelMotorGpu):
+    bl_label = "Pontos e LOD"
+
+    def draw(self, context: bpy.types.Context) -> None:
+        pg = context.scene.sala_gpu_pontos
+        col = self.layout.column(align=True)
+        col.prop(pg, "lod_por_distancia")
+        sub = col.column(align=True)
+        sub.enabled = pg.lod_por_distancia
+        sub.prop(pg, "lod_distancia_m")
+        sub.prop(pg, "lod_minimo")
+        col.separator()
+        col.prop(pg, "ponto_min_px")
+        col.prop(pg, "ponto_max_px")
+        col.prop(pg, "ponto_redondo")
+
+
+class SALA_PT_gpu_pontos_luz(_PainelMotorGpu):
+    bl_label = "Iluminação e Sombra"
+
+    def draw(self, context: bpy.types.Context) -> None:
+        pg = context.scene.sala_gpu_pontos
+        col = self.layout.column(align=True)
+        col.prop(pg, "malhas")
+        col.prop(pg, "sombras")
+        sub = col.column(align=True)
+        sub.enabled = pg.sombras
+        sub.prop(pg, "sombra_pontos")
+        sub.prop(pg, "sombra_malhas")
+        col.prop(pg, "luz_minima_malhas")
+        col.prop(pg, "fator_brilho")
+
+
+class SALA_PT_gpu_pontos_pos(_PainelMotorGpu):
+    bl_label = "Pós-processo"
+
+    def draw(self, context: bpy.types.Context) -> None:
+        pg = context.scene.sala_gpu_pontos
+        col = self.layout.column(align=True)
+        col.prop(pg, "ssao")
+        sub_ssao = col.column(align=True)
+        sub_ssao.enabled = pg.ssao
+        sub_ssao.prop(pg, "ssao_forca")
+        col.prop(pg, "neblina")
+        sub_neb = col.column(align=True)
+        sub_neb.enabled = pg.neblina
+        sub_neb.prop(pg, "neblina_maxima")
+        col.separator()
+        col.operator("sala.restaurar_motor_gpu", icon="LOOP_BACK")
+
+
+_CLASSES = (
+    SALA_PG_motor_gpu,
+    SALA_OT_restaurar_motor_gpu,
+    SALA_PT_RenderEngine,
+    SALA_PT_gpu_pontos_lod,
+    SALA_PT_gpu_pontos_luz,
+    SALA_PT_gpu_pontos_pos,
+)
+
+
 def register() -> None:
-    bpy.utils.register_class(SALA_PT_RenderEngine)
+    for cls in _CLASSES:
+        bpy.utils.register_class(cls)
+    bpy.types.Scene.sala_gpu_pontos = bpy.props.PointerProperty(type=SALA_PG_motor_gpu)
 
 
 def unregister() -> None:
-    bpy.utils.unregister_class(SALA_PT_RenderEngine)
+    del bpy.types.Scene.sala_gpu_pontos
+    for cls in reversed(_CLASSES):
+        bpy.utils.unregister_class(cls)

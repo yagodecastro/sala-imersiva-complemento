@@ -939,7 +939,7 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
     """Experimental GPU point-cloud RenderEngine for interactive 3D View navigation."""
 
     bl_idname = "SALA_GPU_PONTOS"
-    bl_label = "Sala GPU (Pontos)"
+    bl_label = "Aracaty"
     bl_use_preview = False
     bl_use_shading_nodes_custom = False
 
@@ -1184,7 +1184,7 @@ class SALA_PG_motor_gpu(bpy.types.PropertyGroup):
 class SALA_OT_restaurar_motor_gpu(bpy.types.Operator):
     bl_idname = "sala.restaurar_motor_gpu"
     bl_label = "Restaurar padrão"
-    bl_description = "Volta todas as opções do Sala GPU (Pontos) para os valores de dados.json"
+    bl_description = "Volta todas as opções do Aracaty para os valores de dados.json"
 
     def execute(self, context: bpy.types.Context) -> set[str]:
         pg = getattr(context.scene, "sala_gpu_pontos", None)

@@ -25,3 +25,8 @@ def test_motor_gpu_reads_dados_json() -> None:
     assert cfg.lod_distancia_m == 40.0
     assert cfg.lod_minimo == 0.15
     assert cfg.ponto_redondo is False
+    assert cfg.sombra_pontos == 0.0
+    assert cfg.sombra_malhas == 0.0
+    assert cfg.ceu_coberto == 0.2
+    assert cfg.cosseno_do_sol_nos_pontos == 0.5
+    assert cfg.ganho_lampadas == 0.7

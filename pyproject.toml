@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sala-imersiva-complemento"
-version = "1.10.0"
+version = "1.11.0"
 description = "Definicao canonica da Sala Imersiva (dados, marcadores, OSL e biblioteca)"
 requires-python = ">=3.11"
 

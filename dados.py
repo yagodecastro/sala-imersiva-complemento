@@ -91,6 +91,39 @@ class LimitesDeVelocidade:
 
 
 @dataclass(frozen=True)
+class MotorGpu:
+    malhas: bool
+    sombras: bool
+    ssao: bool
+    neblina: bool
+    tone_mapping: bool
+    geometria_dinamica: bool
+    tamanho_sombra: int
+    distancia_luz: float
+    extensao_luz: float
+    alcance_luz: float
+    vies_sombra: float
+    sombra_pontos: float
+    sombra_malhas: float
+    luz_minima_malhas: float
+    fator_brilho: float
+    ssao_limiar_min: float
+    ssao_limiar_max: float
+    ssao_forca: float
+    neblina_maxima: float
+    ponto_min_px: float
+    ponto_max_px: float
+    ponto_sombra_max_px: float
+    raio_padrao: float
+    limiar_reuso_sombra: float
+    max_pontos_vbo: int
+    lod_por_distancia: bool
+    lod_distancia_m: float
+    lod_minimo: float
+    ponto_redondo: bool
+
+
+@dataclass(frozen=True)
 class Superficie:
     nome: str
     x_px: int          # o canto de cima à esquerda do pedaço do master que é dela, com y a partir de cima
@@ -259,6 +292,22 @@ def limites_de_velocidade(arquivo: Path = ARQUIVO) -> LimitesDeVelocidade:
         float(v["salto_metros"]),
         float(v["salto_graus"]),
         int(v["trecho_minimo_quadros"]),
+    )
+
+
+def motor_gpu(arquivo: Path = ARQUIVO) -> MotorGpu:
+    g = _tabela(arquivo)["motor_gpu"]
+    return MotorGpu(
+        bool(g["malhas"]), bool(g["sombras"]), bool(g["ssao"]), bool(g["neblina"]),
+        bool(g["tone_mapping"]), bool(g["geometria_dinamica"]),
+        int(g["tamanho_sombra"]), float(g["distancia_luz"]), float(g["extensao_luz"]),
+        float(g["alcance_luz"]), float(g["vies_sombra"]), float(g["sombra_pontos"]),
+        float(g["sombra_malhas"]), float(g["luz_minima_malhas"]), float(g["fator_brilho"]),
+        float(g["ssao_limiar_min"]), float(g["ssao_limiar_max"]), float(g["ssao_forca"]),
+        float(g["neblina_maxima"]), float(g["ponto_min_px"]), float(g["ponto_max_px"]),
+        float(g["ponto_sombra_max_px"]), float(g["raio_padrao"]), float(g["limiar_reuso_sombra"]),
+        int(g["max_pontos_vbo"]), bool(g["lod_por_distancia"]), float(g["lod_distancia_m"]),
+        float(g["lod_minimo"]), bool(g["ponto_redondo"]),
     )
 
 

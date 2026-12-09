@@ -121,6 +121,9 @@ class MotorGpu:
     lod_distancia_m: float
     lod_minimo: float
     ponto_redondo: bool
+    ceu_coberto: float
+    cosseno_do_sol_nos_pontos: float
+    ganho_lampadas: float
 
 
 @dataclass(frozen=True)
@@ -308,6 +311,7 @@ def motor_gpu(arquivo: Path = ARQUIVO) -> MotorGpu:
         float(g["ponto_sombra_max_px"]), float(g["raio_padrao"]), float(g["limiar_reuso_sombra"]),
         int(g["max_pontos_vbo"]), bool(g["lod_por_distancia"]), float(g["lod_distancia_m"]),
         float(g["lod_minimo"]), bool(g["ponto_redondo"]),
+        float(g["ceu_coberto"]), float(g["cosseno_do_sol_nos_pontos"]), float(g["ganho_lampadas"]),
     )
 
 

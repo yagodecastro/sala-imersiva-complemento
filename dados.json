@@ -118,8 +118,8 @@
   "extensao_luz": 120.0,
   "alcance_luz": 260.0,
   "vies_sombra": 0.0025,
-  "sombra_pontos": 0.42,
-  "sombra_malhas": 0.25,
+  "sombra_pontos": 0.0,
+  "sombra_malhas": 0.0,
   "luz_minima_malhas": 0.03,
   "fator_brilho": 1.5,
   "ssao_limiar_min": 0.08,
@@ -135,6 +135,9 @@
   "lod_por_distancia": true,
   "lod_distancia_m": 40.0,
   "lod_minimo": 0.15,
-  "ponto_redondo": false
+  "ponto_redondo": false,
+  "ceu_coberto": 0.2,
+  "cosseno_do_sol_nos_pontos": 0.5,
+  "ganho_lampadas": 0.7
  }
 }

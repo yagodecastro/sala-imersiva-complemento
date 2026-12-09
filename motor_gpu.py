@@ -43,7 +43,25 @@ struct GpuParams {
     vec4 ground_col;
     vec4 zenith_col;
     vec4 ambient_col;
+    vec4 light_params;
 };
+"""
+
+_SKY_VIEW_TYPEDEF = """
+struct SkyView {
+    mat4 sky_vp;
+};
+"""
+
+_SKY_SAMPLE_GLSL = """
+float sample_sky(vec4 sp) {
+    if (u_params.light_params.w < 0.5) return 1.0;
+    vec3 ndc = sp.xyz / max(sp.w, 0.0001);
+    vec2 uv = ndc.xy * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
+    float ref = ndc.z * 0.5 + 0.5 - u_params.shadow_params.y;
+    return ref <= texture(u_sky_map, uv).r ? 1.0 : u_params.light_params.x;
+}
 """
 
 _INST_BATCH_CAP = 254
@@ -527,15 +545,15 @@ def _pack_params(
     sun_col = (0.0, 0.0, 0.0)
     suns = [o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN" and not o.hide_viewport]
     if suns:
-        sun = suns[0]
+        sun = max(suns, key=lambda o: float(o.data.energy) * max(o.data.color))
         to_light = -(sun.matrix_world.to_3x3() @ Vector((0.0, 0.0, -1.0))).normalized()
         sun_dir = (float(to_light.x), float(to_light.y), float(to_light.z))
-        e = float(sun.data.energy)
-        sun_col = (float(sun.data.color[0]) * e, float(sun.data.color[1]) * e, float(sun.data.color[2]) * e)
+        sun_col = tuple(sum(float(o.data.color[i]) * float(o.data.energy) for o in suns) for i in range(3))
     exposure = float(math.pow(2.0, scene.view_settings.exposure))
     has_shadow = opcoes.sombras and any(c > 0.0 for c in sun_col)
+    use_sky_map = 1.0 if opcoes.sombras else 0.0
     packed = struct.pack(
-        "44f",
+        "48f",
         horizon[0], horizon[1], horizon[2], fog_density,
         sun_dir[0], sun_dir[1], sun_dir[2], opcoes.neblina_maxima,
         sun_col[0], sun_col[1], sun_col[2], exposure,
@@ -547,6 +565,7 @@ def _pack_params(
         ground[0], ground[1], ground[2], 0.0,
         zenith[0], zenith[1], zenith[2], 0.0,
         ambient[0], ambient[1], ambient[2], 0.0,
+        opcoes.ceu_coberto, opcoes.cosseno_do_sol_nos_pontos, opcoes.ganho_lampadas, use_sky_map,
     )
     return packed, has_shadow, sun_dir, sun_col
 
@@ -617,19 +636,22 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
         return gpu.shader.create_from_info(info)
 
     pt_info = gpu.types.GPUShaderCreateInfo()
-    pt_info.typedef_source(_GPU_PARAMS_TYPEDEF + "\n" + _INST_MATRICES_TYPEDEF + "\n" + _POINT_LIGHTS_TYPEDEF)
+    pt_info.typedef_source(_GPU_PARAMS_TYPEDEF + "\n" + _INST_MATRICES_TYPEDEF + "\n" + _POINT_LIGHTS_TYPEDEF + "\n" + _SKY_VIEW_TYPEDEF)
     pt_info.uniform_buf(0, "GpuParams", "u_params")
     pt_info.uniform_buf(1, "InstanceMatrices", "u_inst")
     pt_info.uniform_buf(2, "PointLights", "u_lights")
+    pt_info.uniform_buf(3, "SkyView", "u_sky")
     pt_info.vertex_in(0, "VEC3", "pos")
     pt_info.vertex_in(1, "VEC4", "col")
     pt_info.vertex_in(2, "FLOAT", "rad")
     pt_info.vertex_in(3, "FLOAT", "glow")
     pt_info.push_constant("FLOAT", "u_point_scale")
     pt_info.sampler(0, "FLOAT_2D", "u_shadow_map")
+    pt_info.sampler(1, "FLOAT_2D", "u_sky_map")
     pt_iface = gpu.types.GPUStageInterfaceInfo("vp_pt_iface")
     pt_iface.smooth("VEC4", "v_col")
     pt_iface.smooth("VEC4", "v_shadow_pos")
+    pt_iface.smooth("VEC4", "v_sky_pos")
     pt_iface.smooth("VEC3", "v_point_light")
     pt_iface.smooth("FLOAT", "v_depth")
     pt_iface.smooth("FLOAT", "v_glow")
@@ -674,12 +696,13 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
             v_glow = glow;
             v_point_light = pl;
             v_shadow_pos = u_inst.light_vp * wp;
+            v_sky_pos = u_sky.sky_vp * wp;
         }
         """
     )
     discard_line = "vec2 d = gl_PointCoord - vec2(0.5); if (dot(d, d) > 0.25) discard;\n            " if ponto_redondo else ""
     pt_info.fragment_source(
-        f"""
+        _SKY_SAMPLE_GLSL + f"""
         float sample_shadow(vec4 sp) {{
             if (u_params.shadow_params.x < 0.5) return 1.0;
             vec3 ndc = sp.xyz / max(sp.w, 0.0001);
@@ -690,18 +713,20 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
             return ref <= d ? 1.0 : u_params.shadow_params.z;
         }}
         void main() {{
-            {discard_line}vec3 base_light = u_params.shadow_params.x < 0.5
-                ? u_params.ambient_col.rgb
-                : vec3(sample_shadow(v_shadow_pos));
-            vec3 rgb = v_col.rgb * (base_light + v_point_light + vec3(v_glow * u_params.post_params.z));
+            {discard_line}vec3 sky = u_params.ambient_col.rgb * sample_sky(v_sky_pos);
+            vec3 sun = u_params.sun_col_exp.rgb * (u_params.light_params.y / 3.14159265) * sample_shadow(v_shadow_pos);
+            vec3 lamps = v_point_light * u_params.light_params.z;
+            vec3 rgb = v_col.rgb * (sky + sun + lamps + vec3(v_glow * u_params.post_params.z));
             fragColor = vec4(rgb, v_depth);
         }}
         """
     )
 
     mesh_info = gpu.types.GPUShaderCreateInfo()
-    mesh_info.typedef_source(_GPU_PARAMS_TYPEDEF)
+    mesh_info.typedef_source(_GPU_PARAMS_TYPEDEF + "\n" + _POINT_LIGHTS_TYPEDEF + "\n" + _SKY_VIEW_TYPEDEF)
     mesh_info.uniform_buf(0, "GpuParams", "u_params")
+    mesh_info.uniform_buf(2, "PointLights", "u_lights")
+    mesh_info.uniform_buf(3, "SkyView", "u_sky")
     mesh_info.vertex_in(0, "VEC3", "pos")
     mesh_info.vertex_in(1, "VEC3", "nor")
     mesh_info.vertex_in(2, "VEC4", "col")
@@ -709,26 +734,45 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
     mesh_info.push_constant("MAT4", "u_model")
     mesh_info.push_constant("MAT4", "u_light_mvp")
     mesh_info.sampler(0, "FLOAT_2D", "u_shadow_map")
+    mesh_info.sampler(1, "FLOAT_2D", "u_sky_map")
     m_iface = gpu.types.GPUStageInterfaceInfo("vp_mesh_iface")
     m_iface.smooth("VEC4", "v_col")
     m_iface.smooth("VEC3", "v_nor")
     m_iface.smooth("VEC4", "v_shadow_pos")
+    m_iface.smooth("VEC4", "v_sky_pos")
+    m_iface.smooth("VEC3", "v_point_light")
     m_iface.smooth("FLOAT", "v_depth")
     mesh_info.vertex_out(m_iface)
     mesh_info.fragment_out(0, "VEC4", "fragColor")
     mesh_info.vertex_source(
         """
         void main() {
+            vec4 wp = u_model * vec4(pos, 1.0);
             gl_Position = u_mvp * vec4(pos, 1.0);
+            vec3 pl = vec3(0.0);
+            int n_lights = int(u_lights.count.x + 0.5);
+            for (int i = 0; i < n_lights; i++) {
+                vec4 pr = u_lights.pos_radius[i];
+                vec3 diff = pr.xyz - wp.xyz;
+                float d2 = dot(diff, diff);
+                if (d2 < 225.0) {
+                    float d = sqrt(d2);
+                    float fade = clamp(1.0 - d / 15.0, 0.0, 1.0);
+                    vec4 ce = u_lights.col_energy[i];
+                    pl += ce.rgb * (ce.a * fade / (d2 + pr.w * pr.w));
+                }
+            }
             v_col = col;
             v_nor = normalize(mat3(u_model) * nor);
             v_depth = max(gl_Position.w, 0.001);
+            v_point_light = pl;
             v_shadow_pos = u_light_mvp * vec4(pos, 1.0);
+            v_sky_pos = u_sky.sky_vp * wp;
         }
         """
     )
     mesh_info.fragment_source(
-        """
+        _SKY_SAMPLE_GLSL + """
         float sample_shadow(vec4 sp) {
             if (u_params.shadow_params.x < 0.5) return 1.0;
             vec3 ndc = sp.xyz / max(sp.w, 0.0001);
@@ -741,7 +785,9 @@ def _create_shaders(ponto_redondo: bool) -> tuple[gpu.types.GPUShader, gpu.types
         void main() {
             float ndl = max(dot(normalize(v_nor), normalize(u_params.sun_dir_fog.xyz)), 0.0);
             float sh = sample_shadow(v_shadow_pos);
-            vec3 light = u_params.ambient_col.rgb + u_params.sun_col_exp.rgb * ndl * sh;
+            vec3 light = u_params.ambient_col.rgb * sample_sky(v_sky_pos)
+                + u_params.sun_col_exp.rgb * (ndl * sh / 3.14159265)
+                + v_point_light * u_params.light_params.z;
             fragColor = vec4(v_col.rgb * max(light, vec3(u_params.post_params.y)), v_depth);
         }
         """
@@ -895,6 +941,51 @@ def _draw_points_instanced(
             batch.draw_instanced(shader, instance_count=k)
 
 
+def _draw_depth_map(
+    target: gpu.types.GPUOffScreen,
+    direction: Vector,
+    center: Vector,
+    opcoes: dados.MotorGpu,
+    shaders: tuple[gpu.types.GPUShader, gpu.types.GPUShader],
+    ubo: gpu.types.GPUUniformBuf,
+    inst: tuple[gpu.types.GPUUniformBuf, np.ndarray],
+    points: tuple[list[_SceneDrawable], np.ndarray, np.ndarray],
+    meshes: tuple[list[_SceneDrawable], np.ndarray, np.ndarray],
+) -> Matrix:
+    size = opcoes.tamanho_sombra
+    rotation = direction.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    view = (Matrix.Translation(center + direction * opcoes.distancia_luz) @ rotation).inverted()
+    view_proj = _ortho_matrix(opcoes.extensao_luz, 1.0, opcoes.alcance_luz) @ view
+    as_np = np.asarray(view_proj, dtype=np.float32)
+    point_shader, mesh_shader = shaders
+    pts_list, pt_bmins, pt_bmaxs = points
+    mesh_list, m_bmins, m_bmaxs = meshes
+    with target.bind():
+        fb = gpu.state.active_framebuffer_get()
+        gpu.state.depth_test_set("LESS_EQUAL")
+        gpu.state.depth_mask_set(True)
+        gpu.state.program_point_size_set(True)
+        gpu.state.scissor_test_set(False)
+        gpu.state.viewport_set(0, 0, size, size)
+        fb.clear(color=(1.0, 0.0, 0.0, 1.0), depth=1.0)
+        if pts_list:
+            point_shader.bind()
+            point_shader.uniform_block("u_params", ubo)
+            point_shader.uniform_float("u_point_scale", size / (2.0 * opcoes.extensao_luz))
+            vis = _batch_bbox_in_frustum(as_np, pt_bmins, pt_bmaxs)
+            _draw_points_instanced(point_shader, inst[0], inst[1], as_np.T, as_np.T, pts_list, vis)
+        if mesh_list:
+            mesh_shader.bind()
+            mesh_shader.uniform_block("u_params", ubo)
+            vis = _batch_bbox_in_frustum(as_np, m_bmins, m_bmaxs)
+            for d, ok in zip(mesh_list, vis):
+                if not ok:
+                    continue
+                mesh_shader.uniform_float("u_mvp", view_proj @ d.matrix_world)
+                d.geom.batch.draw(mesh_shader)
+    return view_proj
+
+
 class _ViewportGpuState:
     """Holds GPU resources and caches for one RenderEngine instance."""
 
@@ -909,9 +1000,11 @@ class _ViewportGpuState:
         self.quad = _fullscreen_quad()
         self.shadow_size = opcoes.tamanho_sombra
         self.shadow_off = gpu.types.GPUOffScreen(self.shadow_size, self.shadow_size, format="RGBA16F")
+        self.sky_off = gpu.types.GPUOffScreen(self.shadow_size, self.shadow_size, format="RGBA16F")
         self.hdr_off: gpu.types.GPUOffScreen | None = None
         self.hdr_size = (0, 0)
-        self.ubo = gpu.types.GPUUniformBuf(b"\x00" * 176)
+        self.ubo = gpu.types.GPUUniformBuf(b"\x00" * 192)
+        self.sky_ubo = gpu.types.GPUUniformBuf(b"\x00" * 64)
         self.inst_buf = np.zeros((256, 4, 4), dtype=np.float32)
         self.inst_ubo = gpu.types.GPUUniformBuf(self.inst_buf.tobytes())
         self.lights_ubo = gpu.types.GPUUniformBuf(b"\x00" * ((_POINT_LIGHTS_CAP * 2 + 1) * 16))
@@ -919,6 +1012,8 @@ class _ViewportGpuState:
         self.last_shadow_center: Vector | None = None
         self.last_sun_dir: tuple[float, float, float] | None = None
         self.last_dyn_sig: tuple[tuple[int, bytes], ...] | None = None
+        self.last_sky_center: Vector | None = None
+        self.last_sky_static: tuple[int, int] | None = None
 
     def ensure_hdr(self, w: int, h: int) -> gpu.types.GPUOffScreen:
         if self.hdr_off is None or self.hdr_size != (w, h):
@@ -933,6 +1028,7 @@ class _ViewportGpuState:
             self.hdr_off.free()
             self.hdr_off = None
         self.shadow_off.free()
+        self.sky_off.free()
 
 
 class SALA_PT_RenderEngine(bpy.types.RenderEngine):
@@ -1016,54 +1112,57 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
         ]
         state.lights_ubo.update(_pack_point_lights(point_lights, cam_center))
 
-        if has_shadow:
+        if opcoes.sombras:
             dyn_sig = tuple(
                 (id(d.geom), np.asarray(d.matrix_world, dtype=np.float32).tobytes())
                 for d in pts_list + mesh_list
                 if d.dynamic
             )
-            need_shadow = (
-                geom_changed
-                or state.last_shadow_center is None
-                or state.last_sun_dir != sun_dir
-                or state.last_dyn_sig != dyn_sig
-                or (cam_center - state.last_shadow_center).length > opcoes.extensao_luz * opcoes.limiar_reuso_sombra
-            )
-            if need_shadow:
-                light_dir = Vector(sun_dir).normalized()
-                rot = light_dir.to_track_quat("Z", "Y").to_matrix().to_4x4()
-                light_view = (Matrix.Translation(cam_center + light_dir * opcoes.distancia_luz) @ rot).inverted()
-                light_proj = _ortho_matrix(opcoes.extensao_luz, 1.0, opcoes.alcance_luz)
-                state.last_light_vp = light_proj @ light_view
-                state.last_shadow_center = cam_center.copy()
-                state.last_sun_dir = sun_dir
-                state.last_dyn_sig = dyn_sig
-                lvp_np = np.asarray(state.last_light_vp, dtype=np.float32)
-                lvp_t = lvp_np.T
+            if has_shadow:
+                need_shadow = (
+                    geom_changed
+                    or state.last_shadow_center is None
+                    or state.last_sun_dir != sun_dir
+                    or state.last_dyn_sig != dyn_sig
+                    or (cam_center - state.last_shadow_center).length > opcoes.extensao_luz * opcoes.limiar_reuso_sombra
+                )
+                if need_shadow:
+                    state.last_light_vp = _draw_depth_map(
+                        state.shadow_off,
+                        Vector(sun_dir).normalized(),
+                        cam_center,
+                        opcoes,
+                        (state.sh_pt_shader, state.sh_mesh_shader),
+                        state.ubo,
+                        (state.inst_ubo, state.inst_buf),
+                        (pts_list, pt_bmins, pt_bmaxs),
+                        (mesh_list, m_bmins, m_bmaxs),
+                    )
+                    state.last_shadow_center = cam_center.copy()
+                    state.last_sun_dir = sun_dir
+                    state.last_dyn_sig = dyn_sig
 
-                with state.shadow_off.bind():
-                    fb = gpu.state.active_framebuffer_get()
-                    gpu.state.depth_test_set("LESS_EQUAL")
-                    gpu.state.depth_mask_set(True)
-                    gpu.state.program_point_size_set(True)
-                    gpu.state.scissor_test_set(False)
-                    gpu.state.viewport_set(0, 0, state.shadow_size, state.shadow_size)
-                    fb.clear(color=(1.0, 0.0, 0.0, 1.0), depth=1.0)
-                    if pts_list:
-                        state.sh_pt_shader.bind()
-                        state.sh_pt_shader.uniform_block("u_params", state.ubo)
-                        state.sh_pt_shader.uniform_float("u_point_scale", state.shadow_size / (2.0 * opcoes.extensao_luz))
-                        vis = _batch_bbox_in_frustum(lvp_np, pt_bmins, pt_bmaxs)
-                        _draw_points_instanced(state.sh_pt_shader, state.inst_ubo, state.inst_buf, lvp_t, lvp_t, pts_list, vis)
-                    if mesh_list:
-                        state.sh_mesh_shader.bind()
-                        state.sh_mesh_shader.uniform_block("u_params", state.ubo)
-                        vis = _batch_bbox_in_frustum(lvp_np, m_bmins, m_bmaxs)
-                        for d, ok in zip(mesh_list, vis):
-                            if not ok:
-                                continue
-                            state.sh_mesh_shader.uniform_float("u_mvp", state.last_light_vp @ d.matrix_world)
-                            d.geom.batch.draw(state.sh_mesh_shader)
+            static_sig = (len(state.cache.static_pt_draws), len(state.cache.static_mesh_draws))
+            need_sky = (
+                state.last_sky_center is None
+                or state.last_sky_static != static_sig
+                or (cam_center - state.last_sky_center).length > opcoes.extensao_luz * opcoes.limiar_reuso_sombra
+            )
+            if need_sky:
+                sky_vp = _draw_depth_map(
+                    state.sky_off,
+                    Vector((0.0, 0.0, 1.0)),
+                    cam_center,
+                    opcoes,
+                    (state.sh_pt_shader, state.sh_mesh_shader),
+                    state.ubo,
+                    (state.inst_ubo, state.inst_buf),
+                    (pts_list, pt_bmins, pt_bmaxs),
+                    (mesh_list, m_bmins, m_bmaxs),
+                )
+                state.sky_ubo.update(np.asarray(sky_vp, dtype=np.float32).T.tobytes())
+                state.last_sky_center = cam_center.copy()
+                state.last_sky_static = static_sig
 
         hdr_off = state.ensure_hdr(w, h)
         vp = proj @ view
@@ -1092,7 +1191,10 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
             if mesh_list:
                 state.mesh_shader.bind()
                 state.mesh_shader.uniform_block("u_params", state.ubo)
+                state.mesh_shader.uniform_block("u_lights", state.lights_ubo)
+                state.mesh_shader.uniform_block("u_sky", state.sky_ubo)
                 state.mesh_shader.uniform_sampler("u_shadow_map", state.shadow_off.texture_color)
+                state.mesh_shader.uniform_sampler("u_sky_map", state.sky_off.texture_color)
                 vis = _batch_bbox_in_frustum(vp_np, m_bmins, m_bmaxs)
                 for d, ok in zip(mesh_list, vis):
                     if not ok:
@@ -1106,7 +1208,9 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
                 state.pt_shader.bind()
                 state.pt_shader.uniform_block("u_params", state.ubo)
                 state.pt_shader.uniform_block("u_lights", state.lights_ubo)
+                state.pt_shader.uniform_block("u_sky", state.sky_ubo)
                 state.pt_shader.uniform_sampler("u_shadow_map", state.shadow_off.texture_color)
+                state.pt_shader.uniform_sampler("u_sky_map", state.sky_off.texture_color)
                 state.pt_shader.uniform_float("u_point_scale", proj[1][1] * region.height)
                 vis = _batch_bbox_in_frustum(vp_np, pt_bmins, pt_bmaxs)
                 _draw_points_instanced(state.pt_shader, state.inst_ubo, state.inst_buf, vp_np.T, lvp_t_cur, pts_list, vis)
@@ -1159,6 +1263,9 @@ def _opcoes_da_cena(scene: bpy.types.Scene) -> dados.MotorGpu:
         lod_distancia_m=float(pg.lod_distancia_m),
         lod_minimo=float(pg.lod_minimo),
         ponto_redondo=bool(pg.ponto_redondo),
+        ceu_coberto=float(pg.ceu_coberto),
+        cosseno_do_sol_nos_pontos=float(pg.cosseno_do_sol_nos_pontos),
+        ganho_lampadas=float(pg.ganho_lampadas),
     )
 
 
@@ -1175,6 +1282,9 @@ class SALA_PG_motor_gpu(bpy.types.PropertyGroup):
     sombra_malhas: bpy.props.FloatProperty(name="Luz na sombra das malhas", default=_PADRAO.sombra_malhas, min=0.0, max=1.0)
     luz_minima_malhas: bpy.props.FloatProperty(name="Luz mínima das malhas", default=_PADRAO.luz_minima_malhas, min=0.0, max=1.0)
     fator_brilho: bpy.props.FloatProperty(name="Fator de brilho (glow)", default=_PADRAO.fator_brilho, min=0.0, max=10.0)
+    ceu_coberto: bpy.props.FloatProperty(name="Céu coberto", default=_PADRAO.ceu_coberto, min=0.0, max=1.0)
+    cosseno_do_sol_nos_pontos: bpy.props.FloatProperty(name="Cosseno do sol nos pontos", default=_PADRAO.cosseno_do_sol_nos_pontos, min=0.0, max=2.0)
+    ganho_lampadas: bpy.props.FloatProperty(name="Ganho das lâmpadas", default=_PADRAO.ganho_lampadas, min=0.0, max=5.0)
     ssao: bpy.props.BoolProperty(name="Oclusão ambiente (SSAO)", default=_PADRAO.ssao)
     ssao_forca: bpy.props.FloatProperty(name="Intensidade do SSAO", default=_PADRAO.ssao_forca, min=0.0, max=1.0)
     neblina: bpy.props.BoolProperty(name="Neblina do World", default=_PADRAO.neblina)
@@ -1194,6 +1304,7 @@ class SALA_OT_restaurar_motor_gpu(bpy.types.Operator):
         for campo in (
             "lod_por_distancia", "lod_distancia_m", "lod_minimo", "ponto_min_px", "ponto_max_px", "ponto_redondo",
             "malhas", "sombras", "sombra_pontos", "sombra_malhas", "luz_minima_malhas", "fator_brilho",
+            "ceu_coberto", "cosseno_do_sol_nos_pontos", "ganho_lampadas",
             "ssao", "ssao_forca", "neblina", "neblina_maxima",
         ):
             setattr(pg, campo, getattr(padrao, campo))
@@ -1242,6 +1353,10 @@ class SALA_PT_gpu_pontos_luz(_PainelMotorGpu):
         sub.prop(pg, "sombra_malhas")
         col.prop(pg, "luz_minima_malhas")
         col.prop(pg, "fator_brilho")
+        col.separator()
+        col.prop(pg, "ceu_coberto")
+        col.prop(pg, "cosseno_do_sol_nos_pontos")
+        col.prop(pg, "ganho_lampadas")
 
 
 class SALA_PT_gpu_pontos_pos(_PainelMotorGpu):

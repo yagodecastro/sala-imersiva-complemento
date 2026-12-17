@@ -87,3 +87,39 @@ def test_camera_da_sala_inteira_ativa_fica() -> None:
 def test_camera_comum_sem_sala_interrompe() -> None:
     with pytest.raises(SystemExit, match="0 câmeras da sala inteira"):
         camera_da_sala.camera_da_sala_de(camera_da_tela("CAM"))
+
+
+def test_atualizar_o_osl_preserva_parametros_das_superficies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """atualizar_o_osl keeps existing <s>_* per-surface override values after recompiling OSL."""
+    class _FakeText:
+        def __init__(self, body: str) -> None:
+            self._body = body
+
+        def as_string(self) -> str:
+            return self._body
+
+        def from_string(self, body: str) -> None:
+            self._body = body
+
+    class _FakeDict(dict):
+        pass
+
+    dados = types.SimpleNamespace(
+        name="Câmera da sala inteira",
+        custom_shader=_FakeText("antigo"),
+        cycles_custom=_FakeDict({"primeira": 0, "horizonte": 0.62, "p_ativa": 1, "p_cam_x": 3.5}),
+    )
+
+    def _fake_update(cam: object, _cb: object) -> None:
+        # Simulate Cycles resetting parameters during shader recompile.
+        for k in list(cam.cycles_custom.keys()):
+            cam.cycles_custom[k] = 0
+
+    fake_cycles = types.ModuleType("cycles")
+    fake_cycles.osl = types.SimpleNamespace(update_custom_camera_shader=_fake_update)
+    monkeypatch.setitem(sys.modules, "cycles", fake_cycles)
+
+    assert camera_da_sala.atualizar_o_osl(dados) is True
+    assert dados.cycles_custom["horizonte"] == pytest.approx(0.62)
+    assert dados.cycles_custom["p_ativa"] == 1
+    assert dados.cycles_custom["p_cam_x"] == pytest.approx(3.5)

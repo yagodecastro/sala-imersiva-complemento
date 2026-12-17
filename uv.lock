@@ -227,7 +227,7 @@ wheels = [
 
 [[package]]
 name = "sala-imersiva-complemento"
-version = "1.12.0"
+version = "1.12.1"
 source = { editable = "." }
 
 [package.dev-dependencies]

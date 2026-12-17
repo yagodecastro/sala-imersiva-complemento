@@ -139,5 +139,10 @@
   "ceu_coberto": 0.2,
   "cosseno_do_sol_nos_pontos": 0.5,
   "ganho_lampadas": 0.7
+ },
+ "imersiva": {
+  "LEIA": "A fonte imersiva a partir de uma câmera comum (TASK-373): a posição dela é o olho do público, o giro em volta do eixo vertical aponta a Parede A, a inclinação para cima ou para baixo vira o Horizonte e a inclinação lateral é ignorada (Yago, 17/12/2026). `rolagem_maxima_graus` é a inclinação lateral a partir da qual a conferência avisa que ela foi ignorada; `lente_padrao_mm` é a lente de uma câmera nova do Blender: com outra lente, a conferência avisa que a lente não muda a sala.",
+  "rolagem_maxima_graus": 0.5,
+  "lente_padrao_mm": 50.0
  }
 }

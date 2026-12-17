@@ -1,4 +1,5 @@
 import importlib.util
+import math
 import sys
 import types
 from dataclasses import dataclass, field
@@ -87,3 +88,97 @@ def test_camera_da_sala_inteira_ativa_fica() -> None:
 def test_camera_comum_sem_sala_interrompe() -> None:
     with pytest.raises(SystemExit, match="0 câmeras da sala inteira"):
         camera_da_sala.camera_da_sala_de(camera_da_tela("CAM"))
+
+
+def test_camera_de_uma_tela_da_sala_usa_a_sala_inteira() -> None:
+    """Regressão (17/12/2026): a câmera ativa do P.1 é a de uma parede da Sala; sem fonte marcada, a fita sai pela câmera da
+    sala inteira dessa Sala, e não só pela Parede A."""
+    olho = ObjetoFalso("Sala").filho(ObjetoFalso("Olho"))
+    parede = olho.filho(camera_da_tela("Câmera · Parede A"))
+    olho.filho(camera_inteira("Câmera da sala inteira"))
+    assert camera_da_sala.usa_a_sala_inteira(parede)
+
+
+def test_camera_comum_fora_de_sala_nao_usa_a_sala_inteira() -> None:
+    assert not camera_da_sala.usa_a_sala_inteira(camera_da_tela("CAM"))
+
+
+def test_duas_cameras_da_sala_inteira_na_mesma_sala_param() -> None:
+    sala = ObjetoFalso("Sala")
+    parede = sala.filho(camera_da_tela("Câmera · Parede A"))
+    sala.filho(camera_inteira("Uma"))
+    sala.filho(camera_inteira("Outra"))
+    with pytest.raises(SystemExit, match="2 câmeras da sala inteira"):
+        camera_da_sala.usa_a_sala_inteira(parede)
+
+
+def test_atualizar_o_osl_preserva_parametros_das_superficies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """atualizar_o_osl keeps existing <s>_* per-surface override values after recompiling OSL."""
+    class _FakeText:
+        def __init__(self, body: str) -> None:
+            self._body = body
+
+        def as_string(self) -> str:
+            return self._body
+
+        def from_string(self, body: str) -> None:
+            self._body = body
+
+    class _FakeDict(dict):
+        pass
+
+    dados = types.SimpleNamespace(
+        name="Câmera da sala inteira",
+        custom_shader=_FakeText("antigo"),
+        cycles_custom=_FakeDict({"primeira": 0, "horizonte": 0.62, "a_camera": 1, "piso_lente": 35.0}),
+    )
+
+    def _fake_update(cam: object, _cb: object) -> None:
+        # Simulate Cycles resetting parameters during shader recompile.
+        for k in list(cam.cycles_custom.keys()):
+            cam.cycles_custom[k] = 0
+
+    fake_cycles = types.ModuleType("cycles")
+    fake_cycles.osl = types.SimpleNamespace(update_custom_camera_shader=_fake_update)
+    monkeypatch.setitem(sys.modules, "cycles", fake_cycles)
+
+    assert camera_da_sala.atualizar_o_osl(dados) is True
+    assert dados.cycles_custom["horizonte"] == pytest.approx(0.62)
+    assert dados.cycles_custom["a_camera"] == 1
+    assert dados.cycles_custom["piso_lente"] == pytest.approx(35.0)
+
+
+def test_olhar_de_camera_nivelada_para_o_mais_y() -> None:
+    o = camera_da_sala.olhar((0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+    assert o.rumo == pytest.approx(math.pi / 2)
+    assert o.inclinacao == pytest.approx(0.0)
+    assert o.rolagem == pytest.approx(0.0)
+
+
+def test_olhar_separa_inclinacao_e_rolagem() -> None:
+    a = math.radians(20.0)
+    r = math.radians(5.0)
+    frente = (math.cos(a), 0.0, math.sin(a))
+    direita = (0.0, -math.cos(r), math.sin(r))
+    o = camera_da_sala.olhar(frente, direita)
+    assert math.degrees(o.inclinacao) == pytest.approx(20.0)
+    assert math.degrees(o.rolagem) == pytest.approx(5.0)
+    assert o.rumo == pytest.approx(0.0)
+
+
+def test_horizonte_da_inclinacao_com_a_sala_do_projeto() -> None:
+    spec = importlib.util.spec_from_file_location("dados_em_teste", RAIZ / "dados.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    sala = modulo.sala()
+    assert camera_da_sala.horizonte_da_inclinacao(sala, 0.0, 100.0, 1.0) == pytest.approx(0.5)
+    distancia = sala.paredes[1].largura_m / 2
+    altura = sala.paredes[0].altura_m
+    esperado = 0.5 - math.tan(math.radians(10.0)) * distancia / altura
+    assert camera_da_sala.horizonte_da_inclinacao(sala, math.radians(10.0), 100.0, 1.0) == pytest.approx(esperado)
+    assert camera_da_sala.horizonte_da_inclinacao(sala, math.radians(10.0), 100.0, 1.0) < 0.5
+
+
+def test_partida_vem_do_montagem_json() -> None:
+    p = camera_da_sala.partida()
+    assert set(p) == {"alongamento", "perto", "aproximacao"}

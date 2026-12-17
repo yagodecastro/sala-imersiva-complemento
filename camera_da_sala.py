@@ -26,6 +26,8 @@ Sem importar nada do complemento, para os scripts que rodam no Blender sem ele l
 """
 from __future__ import annotations
 
+import json
+import math
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -34,6 +36,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 if TYPE_CHECKING:
+    from .dados import Imersiva as ImersivaDados
     from .dados import Sala, Visor
 
 OSL_DA_SALA = Path(__file__).resolve().parent / "sala_camera.osl"
@@ -67,16 +70,31 @@ def eh_da_sala(dados: bpy.types.Camera) -> bool:
     return dados.type == "CUSTOM" and all(p in dados.cycles_custom for p in PARAMETROS_DO_ARTISTA)
 
 
+def _da_sala_debaixo(ativa: bpy.types.Object) -> tuple[bpy.types.Object, list[bpy.types.Object]]:
+    raiz = ativa
+    while raiz.parent is not None:
+        raiz = raiz.parent
+    return raiz, [o for o in raiz.children_recursive if o.type == "CAMERA" and eh_da_sala(o.data)]
+
+
+def usa_a_sala_inteira(ativa: bpy.types.Object) -> bool:
+    """Se a cena cuja câmera ativa é `ativa` sai pela câmera da sala inteira: a `ativa` é ela, ou é a câmera de uma tela de
+    uma Sala com uma câmera da sala inteira (camera_da_sala_de). Com mais de uma debaixo da mesma Sala, para."""
+    if eh_da_sala(ativa.data):
+        return True
+    raiz, da_sala = _da_sala_debaixo(ativa)
+    if len(da_sala) > 1:
+        raise SystemExit(f'debaixo de "{raiz.name}" há {len(da_sala)} câmeras da sala inteira; é preciso uma')
+    return len(da_sala) == 1
+
+
 def camera_da_sala_de(ativa: bpy.types.Object) -> bpy.types.Object:
     """A câmera da sala inteira que desenha a cena cuja câmera ativa é `ativa`: ela mesma, ou, quando a ativa é a câmera de
     uma tela da Sala (o artista olhando por uma parede), a única câmera da sala inteira da mesma Sala, isto é, debaixo do
     objeto de cima da `ativa`."""
     if eh_da_sala(ativa.data):
         return ativa
-    raiz = ativa
-    while raiz.parent is not None:
-        raiz = raiz.parent
-    da_sala = [o for o in raiz.children_recursive if o.type == "CAMERA" and eh_da_sala(o.data)]
+    raiz, da_sala = _da_sala_debaixo(ativa)
     if len(da_sala) != 1:
         raise SystemExit(f'a câmera da cena, "{ativa.name}", não é a câmera da sala inteira, e debaixo de "{raiz.name}" há '
                          f"{len(da_sala)} câmeras da sala inteira (com os parâmetros {PARAMETROS_DO_ARTISTA} do "
@@ -177,6 +195,86 @@ def enquadramentos(sala: Sala, parametros: dict[str, float]) -> dict[str, tuple[
         resultado[nome] = (olho @ giro, ((x - direita.length) / distancia, (x + direita.length) / distancia,
                                          (y - cima.length) / distancia, (y + cima.length) / distancia))
     return resultado
+
+
+MONTAGEM = Path(__file__).resolve().parent / "montagem" / "montagem.json"
+
+
+class Olhar(NamedTuple):
+    """Para onde uma câmera comum olha, em radianos: o rumo no chão (0 no +x do mundo, crescendo para o +y), a inclinação
+    para cima (positiva) ou para baixo, e a rolagem, o quanto a direita da imagem sobe (positiva) ou desce."""
+    rumo: float
+    inclinacao: float
+    rolagem: float
+
+
+def olhar(frente: tuple[float, float, float], direita: tuple[float, float, float]) -> Olhar:
+    """O Olhar de uma câmera pela direção em que ela olha (o -z dela no mundo) e pela direita da imagem (o x dela)."""
+    fx, fy, fz = frente
+    horizontal = math.hypot(fx, fy)
+    inclinacao = math.atan2(fz, horizontal)
+    rumo = math.atan2(fy, fx) if horizontal > 1e-9 else 0.0
+    # A direita nivelada é a frente no chão girada 90° no sentido horário; a rolagem é quanto a direita sai dela para cima.
+    rolagem = math.asin(max(-1.0, min(1.0, direita[2] / math.sqrt(sum(c * c for c in direita)))))
+    return Olhar(rumo, inclinacao, rolagem)
+
+
+def partida(montagem: Path = MONTAGEM) -> dict[str, float]:
+    """Os parâmetros do artista de partida da câmera da sala inteira (`camera_da_sala_inteira` do montagem.json): o
+    Alongamento, o Perto e a Aproximação com que a Sala nova é montada."""
+    camera = json.loads(montagem.read_text(encoding="utf-8"))["montagem"]["camera_da_sala_inteira"]
+    return {chave: float(camera[chave]) for chave in ("alongamento", "perto", "aproximacao")}
+
+
+def horizonte_da_inclinacao(sala: Sala, inclinacao: float, alongamento: float, aproximacao: float) -> float:
+    """O Horizonte que põe o centro da imagem da Parede A na `inclinacao` (radianos, para cima positiva): o centro dela fica
+    a `meio = altura_desenhada / 2 - horizonte * altura_desenhada` do olho, à distância da parede (`largura / 2 *
+    aproximacao`, como em `enquadramentos`), e tan(inclinacao) = meio / distância. Fora de 0 a 1, o horizonte sai da
+    parede: quem chama decide se limita."""
+    v = valores_da_sala(sala, sala.paredes[0].nome)
+    altura_desenhada = float(v["altura"]) * 100.0 / alongamento
+    distancia = float(v["largura"]) / 2 * aproximacao
+    return 0.5 - math.tan(inclinacao) * distancia / altura_desenhada
+
+
+class Imersiva(NamedTuple):
+    """A câmera da sala inteira equivalente a uma câmera comum: onde ela fica no mundo (no chão, embaixo do olho, x para a
+    Parede A, z para cima), os parâmetros do artista para `enquadramentos` e o que foi ignorado ou limitado."""
+    na_cena: Matrix
+    valores: dict[str, float]
+    olhar: Olhar
+    horizonte_pedido: float
+
+
+def imersiva(matriz: Matrix, sala: Sala, perto: float, montagem: Path = MONTAGEM) -> Imersiva:
+    """A fonte imersiva de uma câmera comum com a `matriz` no mundo (TASK-373, Yago, 17/12/2026): a posição dela é o olho
+    do público, o rumo aponta a Parede A, a inclinação vira o Horizonte (limitado a 0 a 1) e a rolagem é ignorada. O
+    Alongamento e a Aproximação são os de partida (montagem.json) e o Perto é o corte da própria câmera."""
+    m3 = matriz.to_3x3()
+    frente = m3 @ Vector((0.0, 0.0, -1.0))
+    direita = m3 @ Vector((1.0, 0.0, 0.0))
+    o = olhar(tuple(frente), tuple(direita))
+    valores = partida(montagem)
+    valores["perto"] = perto
+    pedido = horizonte_da_inclinacao(sala, o.inclinacao, valores["alongamento"], valores["aproximacao"])
+    valores["horizonte"] = min(1.0, max(0.0, pedido))
+    no_chao = matriz.translation - Vector((0.0, 0.0, sala.altura_do_olho_m))
+    na_cena = Matrix.Translation(no_chao) @ Matrix.Rotation(o.rumo, 4, "Z")
+    return Imersiva(na_cena, valores, o, pedido)
+
+
+def avisos_da_imersiva(nome: str, im: Imersiva, lente_mm: float, limites: "ImersivaDados") -> list[str]:
+    """Os avisos da fonte imersiva de uma câmera comum, em português."""
+    avisos: list[str] = []
+    graus = math.degrees(abs(im.olhar.rolagem))
+    if graus > limites.rolagem_maxima_graus:
+        avisos.append(f"a inclinação lateral de {graus:.1f}° da câmera {nome!r} foi ignorada (fonte imersiva)")
+    if abs(lente_mm - limites.lente_padrao_mm) > TOLERANCIA * limites.lente_padrao_mm:
+        avisos.append(f"a lente de {lente_mm:g} mm da câmera {nome!r} não muda a sala (fonte imersiva)")
+    if not 0.0 <= im.horizonte_pedido <= 1.0:
+        avisos.append(f"a inclinação da câmera {nome!r} põe o horizonte em {im.horizonte_pedido:.2f}, fora da parede; "
+                      f"ficou em {im.valores['horizonte']:.2f}")
+    return avisos
 
 
 def lente_do_quadro(quadro: tuple[float, float, float, float], sensor_largura: float, tamanho: tuple[int, int]) -> Lente:

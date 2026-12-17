@@ -106,8 +106,9 @@ class CenaFalsa:
 
 @pytest.fixture(autouse=True)
 def _camera_da_sala_falsa(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """eh_da_sala pelo campo `sala` dos dados falsos; a imersiva devolve o aviso que o teste põe em `AVISOS_DA_IMERSIVA`."""
+    """eh_da_sala e usa_a_sala_inteira pelo campo `sala` dos dados falsos; a imersiva devolve o aviso que o teste põe em `AVISOS_DA_IMERSIVA`."""
     monkeypatch.setattr(conferir.camera_da_sala, "eh_da_sala", lambda d: d.sala)
+    monkeypatch.setattr(conferir.camera_da_sala, "usa_a_sala_inteira", lambda camera: camera.data.sala)
     monkeypatch.setattr(conferir.camera_da_sala, "imersiva", lambda *_a: None)
     monkeypatch.setattr(conferir.camera_da_sala, "avisos_da_imersiva", lambda nome, *_a: [f"imersiva {nome}"])
     return []

@@ -80,7 +80,7 @@ def diagnosticar_cena(cena: object, sala: dados.Sala, limites: dados.Imersiva) -
         if cena.camera is None:
             erros.append(f"a cena {cena.name!r} não tem câmera ativa: escolha uma câmera ou marque as fontes das telas "
                          "(aba Sala > Fontes das telas)")
-        elif camera_da_sala.eh_da_sala(cena.camera.data):
+        elif camera_da_sala.usa_a_sala_inteira(cena.camera):
             cobertas.update(superficies)
         else:
             cobertas.add(paredes[0])

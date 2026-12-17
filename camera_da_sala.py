@@ -70,16 +70,31 @@ def eh_da_sala(dados: bpy.types.Camera) -> bool:
     return dados.type == "CUSTOM" and all(p in dados.cycles_custom for p in PARAMETROS_DO_ARTISTA)
 
 
+def _da_sala_debaixo(ativa: bpy.types.Object) -> tuple[bpy.types.Object, list[bpy.types.Object]]:
+    raiz = ativa
+    while raiz.parent is not None:
+        raiz = raiz.parent
+    return raiz, [o for o in raiz.children_recursive if o.type == "CAMERA" and eh_da_sala(o.data)]
+
+
+def usa_a_sala_inteira(ativa: bpy.types.Object) -> bool:
+    """Se a cena cuja câmera ativa é `ativa` sai pela câmera da sala inteira: a `ativa` é ela, ou é a câmera de uma tela de
+    uma Sala com uma câmera da sala inteira (camera_da_sala_de). Com mais de uma debaixo da mesma Sala, para."""
+    if eh_da_sala(ativa.data):
+        return True
+    raiz, da_sala = _da_sala_debaixo(ativa)
+    if len(da_sala) > 1:
+        raise SystemExit(f'debaixo de "{raiz.name}" há {len(da_sala)} câmeras da sala inteira; é preciso uma')
+    return len(da_sala) == 1
+
+
 def camera_da_sala_de(ativa: bpy.types.Object) -> bpy.types.Object:
     """A câmera da sala inteira que desenha a cena cuja câmera ativa é `ativa`: ela mesma, ou, quando a ativa é a câmera de
     uma tela da Sala (o artista olhando por uma parede), a única câmera da sala inteira da mesma Sala, isto é, debaixo do
     objeto de cima da `ativa`."""
     if eh_da_sala(ativa.data):
         return ativa
-    raiz = ativa
-    while raiz.parent is not None:
-        raiz = raiz.parent
-    da_sala = [o for o in raiz.children_recursive if o.type == "CAMERA" and eh_da_sala(o.data)]
+    raiz, da_sala = _da_sala_debaixo(ativa)
     if len(da_sala) != 1:
         raise SystemExit(f'a câmera da cena, "{ativa.name}", não é a câmera da sala inteira, e debaixo de "{raiz.name}" há '
                          f"{len(da_sala)} câmeras da sala inteira (com os parâmetros {PARAMETROS_DO_ARTISTA} do "

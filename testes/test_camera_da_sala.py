@@ -90,6 +90,28 @@ def test_camera_comum_sem_sala_interrompe() -> None:
         camera_da_sala.camera_da_sala_de(camera_da_tela("CAM"))
 
 
+def test_camera_de_uma_tela_da_sala_usa_a_sala_inteira() -> None:
+    """Regressão (17/12/2026): a câmera ativa do P.1 é a de uma parede da Sala; sem fonte marcada, a fita sai pela câmera da
+    sala inteira dessa Sala, e não só pela Parede A."""
+    olho = ObjetoFalso("Sala").filho(ObjetoFalso("Olho"))
+    parede = olho.filho(camera_da_tela("Câmera · Parede A"))
+    olho.filho(camera_inteira("Câmera da sala inteira"))
+    assert camera_da_sala.usa_a_sala_inteira(parede)
+
+
+def test_camera_comum_fora_de_sala_nao_usa_a_sala_inteira() -> None:
+    assert not camera_da_sala.usa_a_sala_inteira(camera_da_tela("CAM"))
+
+
+def test_duas_cameras_da_sala_inteira_na_mesma_sala_param() -> None:
+    sala = ObjetoFalso("Sala")
+    parede = sala.filho(camera_da_tela("Câmera · Parede A"))
+    sala.filho(camera_inteira("Uma"))
+    sala.filho(camera_inteira("Outra"))
+    with pytest.raises(SystemExit, match="2 câmeras da sala inteira"):
+        camera_da_sala.usa_a_sala_inteira(parede)
+
+
 def test_atualizar_o_osl_preserva_parametros_das_superficies(monkeypatch: pytest.MonkeyPatch) -> None:
     """atualizar_o_osl keeps existing <s>_* per-surface override values after recompiling OSL."""
     class _FakeText:

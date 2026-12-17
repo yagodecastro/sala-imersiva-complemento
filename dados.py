@@ -127,6 +127,12 @@ class MotorGpu:
 
 
 @dataclass(frozen=True)
+class Imersiva:
+    rolagem_maxima_graus: float
+    lente_padrao_mm: float
+
+
+@dataclass(frozen=True)
 class Superficie:
     nome: str
     x_px: int          # o canto de cima à esquerda do pedaço do master que é dela, com y a partir de cima
@@ -284,6 +290,11 @@ def _recorte(valores: list) -> tuple[float, float]:
 def sala_na_memoria(arquivo: Path = ARQUIVO) -> SalaNaMemoria:
     s = _tabela(arquivo)["sala_na_memoria"]
     return SalaNaMemoria(str(s["propriedade"]), str(s["arquivo"]), str(s["colecao"]))
+
+
+def imersiva(arquivo: Path = ARQUIVO) -> Imersiva:
+    v = _tabela(arquivo)["imersiva"]
+    return Imersiva(float(v["rolagem_maxima_graus"]), float(v["lente_padrao_mm"]))
 
 
 def limites_de_velocidade(arquivo: Path = ARQUIVO) -> LimitesDeVelocidade:

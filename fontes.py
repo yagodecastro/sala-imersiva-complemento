@@ -22,12 +22,20 @@ def _filtrar_camera(_self: object, obj: object) -> bool:
     return getattr(obj, "type", None) == "CAMERA"
 
 
+def _filtrar_montagem(_self: object, cena: object) -> bool:
+    return getattr(cena, "sequence_editor", None) is not None
+
+
 class SALA_PG_fonte_da_tela(bpy.types.PropertyGroup):  # noqa: N801
     """Source assigned to one surface on a scene."""
 
     tela: bpy.props.EnumProperty(name="Tela", items=_itens_de_tela)
     tipo: bpy.props.EnumProperty(name="Fonte", items=TIPOS_DE_FONTE, default="CAMERA_PROPRIA")
     camera: bpy.props.PointerProperty(name="Câmera", type=bpy.types.Object, poll=_filtrar_camera)
+    montagem: bpy.props.PointerProperty(
+        name="Montagem", type=bpy.types.Scene, poll=_filtrar_montagem,
+        description="Cena do Video Sequencer que é a montagem desta tela; cada faixa sai pela câmera dela",
+    )
     imagem: bpy.props.PointerProperty(name="Imagem", type=bpy.types.Image)
 
 
@@ -93,6 +101,7 @@ class SALA_PT_fontes(bpy.types.Panel):  # noqa: N801
                 box.prop(item, "imagem")
             else:
                 box.prop(item, "camera")
+                box.prop(item, "montagem")
             if idx == cena.sala_imersiva_fontes_indice:
                 box.label(text="Selecionada", icon="CHECKMARK")
         layout.operator("sala_imersiva.conferir", icon="CHECKMARK")

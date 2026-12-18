@@ -82,6 +82,7 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
               int px_largura_do_piso = 1500 [[ string help = "Largura do piso na imagem, em pixels. Vem do sala.json do complemento Sala imersiva" ]],
               int primeira = 0 [[ string help = "A parede que abre a fita, à esquerda: a posição dela no sala.json (0 a A, 1 a B, 2 a C, 3 a D). Vem do Começar por do visor da cena", int min = 0, int max = 3 ]],
               float aproximacao = 1.0 [[ string help = "Com 1, a fita é a volta inteira da sala; acima de 1, cada tela mostra menos e maior, como uma lente mais fechada", float min = 0.01 ]],
+              float px_margem = 0.0 [[ string help = "Margin added to each side of the image, in master pixels: the image is px_largura + 2 * px_margem wide and its columns past the walls carry the room on across the corner, so a filter that needs neighbours (the denoiser) sees the other end of the walls; whoever renders it cuts the margin off. Set by the render, not by the artist", float min = 0.0 ]],
               ARTIST_CAMERA_PARAMS(a, "Parede A"),
               ARTIST_CAMERA_PARAMS(b, "Parede B"),
               ARTIST_CAMERA_PARAMS(c, "Parede C"),
@@ -98,7 +99,7 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
   point r = camera_shader_raster_position();
   float W = px_largura;
   float H = px_altura + px_piso;
-  float px = r[0] * W;
+  float px = r[0] * (W + 2.0 * px_margem) - px_margem;
   float de_cima = (1.0 - r[1]) * H;
   vector d = vector(0.0, 0.0, -1.0);
   int pela_camera = 0;
@@ -107,10 +108,10 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
   point artist_origin = 0.0;
   vector artist_direction = 0.0;
 
-  /* Cycles' pixel filter spreads each pixel's samples up to half its width past the pixel, so the first and last columns of
-   * the walls get samples from outside the image. The walls go round the room: left of the first wall and right of the last
-   * one is the corner where they meet, so on the wall rows those samples wrap to the other end of the walls. An image wider
-   * than the walls ends in black columns, whose samples stay black. */
+  /* Left of the first wall and right of the last one is the corner where they meet: on the wall rows, a position past either
+   * end of the walls wraps to the other end. Those positions are the samples Cycles' pixel filter spreads up to half a filter
+   * width past the first and last columns, and the margin columns (px_margem). An image wider than the walls ends in black
+   * columns, whose samples stay black. */
   float paredes_px = 2.0 * (px_longa + px_curta);
   float ao_longo = px;
   if (de_cima < px_altura && ao_longo < 0.0)

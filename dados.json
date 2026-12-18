@@ -135,6 +135,8 @@
   "lod_por_distancia": true,
   "lod_distancia_m": 40.0,
   "lod_minimo": 0.15,
+  "modo_leve": false,
+  "fracao_leve": 0.25,
   "ponto_redondo": false,
   "ceu_coberto": 0.2,
   "cosseno_do_sol_nos_pontos": 0.5,

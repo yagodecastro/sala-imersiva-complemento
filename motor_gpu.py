@@ -187,11 +187,19 @@ def _mesh_format() -> gpu.types.GPUVertFormat:
     return fmt
 
 
+def passo_do_modo_leve(opcoes: dados.MotorGpu) -> int:
+    """Stride used when light mode is enabled (`1` keeps all points)."""
+    if not opcoes.modo_leve or opcoes.fracao_leve >= 1.0:
+        return 1
+    return max(1, round(1.0 / opcoes.fracao_leve))
+
+
 def _build_point_batches(
     pc: bpy.types.PointCloud,
     fmt: gpu.types.GPUVertFormat,
     default_radius: float,
     max_pontos_vbo: int,
+    passo: int = 1,
 ) -> list[_GeometryBatch]:
     n = len(pc.points)
     if n == 0:
@@ -216,6 +224,15 @@ def _build_point_batches(
     glow = np.zeros(n, dtype=np.float32)
     if "glow" in pc.attributes:
         pc.attributes["glow"].data.foreach_get("value", glow)
+
+    if passo > 1:
+        pos_3d = np.ascontiguousarray(pos_3d[::passo])
+        rad = np.ascontiguousarray(rad[::passo])
+        col_4d = np.ascontiguousarray(col_4d[::passo])
+        glow = np.ascontiguousarray(glow[::passo])
+        n = len(pos_3d)
+        if n == 0:
+            return []
 
     batches: list[_GeometryBatch] = []
     for start in range(0, n, max_pontos_vbo):
@@ -358,9 +375,10 @@ def _append_eval_drawables(
     pt_out: list[_SceneDrawable],
     mesh_out: list[_SceneDrawable],
 ) -> None:
+    passo = passo_do_modo_leve(opcoes)
     if is_dyn and opcoes.geometria_dinamica:
         if eval_obj.type == "POINTCLOUD":
-            for geom in _build_point_batches(eval_obj.data, cache.pt_fmt, opcoes.raio_padrao, opcoes.max_pontos_vbo):
+            for geom in _build_point_batches(eval_obj.data, cache.pt_fmt, opcoes.raio_padrao, opcoes.max_pontos_vbo, passo):
                 pt_out.append(_SceneDrawable(matrix_world=matrix_world.copy(), geom=geom, dynamic=True))
         else:
             geom = _build_mesh_batch(eval_obj.data, eval_obj, cache.mesh_fmt)
@@ -371,7 +389,9 @@ def _append_eval_drawables(
     key = eval_obj.data.original
     if eval_obj.type == "POINTCLOUD":
         if key not in cache.points:
-            cache.points[key] = _build_point_batches(eval_obj.data, cache.pt_fmt, opcoes.raio_padrao, opcoes.max_pontos_vbo)
+            cache.points[key] = _build_point_batches(
+                eval_obj.data, cache.pt_fmt, opcoes.raio_padrao, opcoes.max_pontos_vbo, passo
+            )
         for geom in cache.points[key]:
             pt_out.append(_SceneDrawable(matrix_world=matrix_world.copy(), geom=geom, dynamic=False))
     else:
@@ -993,6 +1013,7 @@ class _ViewportGpuState:
         self.opcoes = opcoes
         self.ponto_redondo = opcoes.ponto_redondo
         self.malhas = opcoes.malhas
+        self.passo_leve = passo_do_modo_leve(opcoes)
         self.cache = _GeometryCache(pt_fmt=_point_format(), mesh_fmt=_mesh_format())
         self.sh_pt_shader, self.sh_mesh_shader, self.pt_shader, self.mesh_shader, self.sky_shader, self.post_shader = _create_shaders(
             ponto_redondo=opcoes.ponto_redondo
@@ -1060,17 +1081,20 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
                 elif upd.is_updated_transform:
                     state.cache.static_ready = False
 
-    def view_draw(self, context: bpy.types.Context, depsgraph: bpy.types.Depsgraph) -> None:
-        region = context.region
-        rv3d = context.region_data
-        if region is None or rv3d is None:
-            return
-        vx, vy, w, h = gpu.state.viewport_get()
-        if w <= 0 or h <= 0:
-            return
-
+    def _draw_scene(
+        self,
+        depsgraph: bpy.types.Depsgraph,
+        w: int,
+        h: int,
+        view: Matrix,
+        proj: Matrix,
+        vx: int = 0,
+        vy: int = 0,
+        point_scale_height: float | None = None,
+    ) -> None:
         state: _ViewportGpuState | None = getattr(self, "_gpu_state", None)
         opcoes = _opcoes_da_cena(depsgraph.scene)
+        passo_leve = passo_do_modo_leve(opcoes)
         if state is None:
             state = _ViewportGpuState(opcoes)
             self._gpu_state = state
@@ -1089,6 +1113,10 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
             if opcoes.malhas != state.malhas:
                 state.cache.static_ready = False
                 state.malhas = opcoes.malhas
+            if passo_leve != state.passo_leve:
+                state.cache.points.clear()
+                state.cache.static_ready = False
+                state.passo_leve = passo_leve
         pts_list, pt_bmins, pt_bmaxs, mesh_list, m_bmins, m_bmaxs, geom_changed = _collect_scene_batches(
             depsgraph, state.cache, opcoes
         )
@@ -1096,8 +1124,6 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
         packed, has_shadow, sun_dir, _ = _pack_params(scene, (1.0 / w, 1.0 / h), opcoes)
         state.ubo.update(packed)
 
-        view = rv3d.view_matrix
-        proj = rv3d.window_matrix
         cam_center = view.inverted().translation
 
         point_lights = [
@@ -1211,7 +1237,7 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
                 state.pt_shader.uniform_block("u_sky", state.sky_ubo)
                 state.pt_shader.uniform_sampler("u_shadow_map", state.shadow_off.texture_color)
                 state.pt_shader.uniform_sampler("u_sky_map", state.sky_off.texture_color)
-                state.pt_shader.uniform_float("u_point_scale", proj[1][1] * region.height)
+                state.pt_shader.uniform_float("u_point_scale", proj[1][1] * (h if point_scale_height is None else point_scale_height))
                 vis = _batch_bbox_in_frustum(vp_np, pt_bmins, pt_bmaxs)
                 _draw_points_instanced(state.pt_shader, state.inst_ubo, state.inst_buf, vp_np.T, lvp_t_cur, pts_list, vis)
 
@@ -1224,6 +1250,38 @@ class SALA_PT_RenderEngine(bpy.types.RenderEngine):
         state.post_shader.uniform_block("u_params", state.ubo)
         state.post_shader.uniform_sampler("u_hdr_tex", hdr_off.texture_color)
         state.quad.draw(state.post_shader)
+
+    def view_draw(self, context: bpy.types.Context, depsgraph: bpy.types.Depsgraph) -> None:
+        region = context.region
+        rv3d = context.region_data
+        if region is None or rv3d is None:
+            return
+        vx, vy, w, h = gpu.state.viewport_get()
+        if w <= 0 or h <= 0:
+            return
+        self._draw_scene(depsgraph, w, h, rv3d.view_matrix, rv3d.window_matrix, vx=vx, vy=vy, point_scale_height=region.height)
+
+    def render(self, depsgraph: bpy.types.Depsgraph) -> None:
+        scene = depsgraph.scene
+        cam = scene.camera
+        if cam is None:
+            return
+        scale = scene.render.resolution_percentage / 100.0
+        w = max(1, round(scene.render.resolution_x * scale))
+        h = max(1, round(scene.render.resolution_y * scale))
+        view = cam.matrix_world.inverted()
+        proj = cam.calc_matrix_camera(depsgraph, x=w, y=h)
+        off = gpu.types.GPUOffScreen(w, h)
+        try:
+            with off.bind():
+                self._draw_scene(depsgraph, w, h, view, proj)
+            buf = off.texture_color.read()
+            pixels = np.asarray(buf, dtype=np.float32).reshape(w * h, 4) / 255.0 if str(buf.format) == "UBYTE" else np.asarray(buf, dtype=np.float32).reshape(w * h, 4)
+        finally:
+            off.free()
+        result = self.begin_result(0, 0, w, h)
+        result.layers[0].passes["Combined"].rect.foreach_set(pixels.ravel())
+        self.end_result(result)
 
 
 _PADRAO = dados.motor_gpu()
@@ -1262,6 +1320,8 @@ def _opcoes_da_cena(scene: bpy.types.Scene) -> dados.MotorGpu:
         lod_por_distancia=bool(pg.lod_por_distancia),
         lod_distancia_m=float(pg.lod_distancia_m),
         lod_minimo=float(pg.lod_minimo),
+        modo_leve=bool(pg.modo_leve),
+        fracao_leve=float(pg.fracao_leve),
         ponto_redondo=bool(pg.ponto_redondo),
         ceu_coberto=float(pg.ceu_coberto),
         cosseno_do_sol_nos_pontos=float(pg.cosseno_do_sol_nos_pontos),
@@ -1273,6 +1333,8 @@ class SALA_PG_motor_gpu(bpy.types.PropertyGroup):
     lod_por_distancia: bpy.props.BoolProperty(name="LOD por distância", default=_PADRAO.lod_por_distancia)
     lod_distancia_m: bpy.props.FloatProperty(name="Distância cheia do LOD (m)", default=_PADRAO.lod_distancia_m, min=1.0, max=500.0)
     lod_minimo: bpy.props.FloatProperty(name="Fração mínima do LOD", default=_PADRAO.lod_minimo, min=0.01, max=1.0)
+    modo_leve: bpy.props.BoolProperty(name="Modo leve (fração de pontos)", default=_PADRAO.modo_leve)
+    fracao_leve: bpy.props.FloatProperty(name="Fração no modo leve", default=_PADRAO.fracao_leve, min=0.01, max=1.0, subtype="FACTOR")
     ponto_min_px: bpy.props.FloatProperty(name="Tamanho mínimo do ponto (px)", default=_PADRAO.ponto_min_px, min=0.5, max=32.0)
     ponto_max_px: bpy.props.FloatProperty(name="Tamanho máximo do ponto (px)", default=_PADRAO.ponto_max_px, min=1.0, max=128.0)
     ponto_redondo: bpy.props.BoolProperty(name="Pontos redondos (sem Early-Z)", default=_PADRAO.ponto_redondo)
@@ -1302,7 +1364,8 @@ class SALA_OT_restaurar_motor_gpu(bpy.types.Operator):
             return {"CANCELLED"}
         padrao = dados.motor_gpu()
         for campo in (
-            "lod_por_distancia", "lod_distancia_m", "lod_minimo", "ponto_min_px", "ponto_max_px", "ponto_redondo",
+            "lod_por_distancia", "lod_distancia_m", "lod_minimo", "modo_leve", "fracao_leve",
+            "ponto_min_px", "ponto_max_px", "ponto_redondo",
             "malhas", "sombras", "sombra_pontos", "sombra_malhas", "luz_minima_malhas", "fator_brilho",
             "ceu_coberto", "cosseno_do_sol_nos_pontos", "ganho_lampadas",
             "ssao", "ssao_forca", "neblina", "neblina_maxima",
@@ -1328,6 +1391,11 @@ class SALA_PT_gpu_pontos_lod(_PainelMotorGpu):
     def draw(self, context: bpy.types.Context) -> None:
         pg = context.scene.sala_gpu_pontos
         col = self.layout.column(align=True)
+        col.prop(pg, "modo_leve")
+        sub_leve = col.column(align=True)
+        sub_leve.enabled = pg.modo_leve
+        sub_leve.prop(pg, "fracao_leve")
+        col.separator()
         col.prop(pg, "lod_por_distancia")
         sub = col.column(align=True)
         sub.enabled = pg.lod_por_distancia

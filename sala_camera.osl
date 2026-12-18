@@ -107,6 +107,16 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
   point artist_origin = 0.0;
   vector artist_direction = 0.0;
 
+  /* Cycles' pixel filter spreads each pixel's samples up to half its width past the pixel, so the first and last columns of
+   * the walls get samples from outside the image. The walls go round the room: left of the first wall and right of the last
+   * one is the corner where they meet, so on the wall rows those samples wrap to the other end of the walls. An image wider
+   * than the walls ends in black columns, whose samples stay black. */
+  float paredes_px = 2.0 * (px_longa + px_curta);
+  float ao_longo = px;
+  if (de_cima < px_altura && ao_longo < 0.0)
+    ao_longo += paredes_px;
+  else if (de_cima < px_altura && ao_longo >= W && W <= paredes_px)
+    ao_longo -= paredes_px;
   /* As paredes da esquerda para a direita, a partir da `primeira`: a parede do pixel, onde ela começa e onde começa a A,
    * sob a qual fica o piso. As paredes pares (A, C) têm `px_longa`, as ímpares (B, D) `px_curta`. As colunas depois da
    * última parede, até `px_largura`, ficam pretas. */
@@ -119,21 +129,21 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
     float largura_px = (i % 2 == 0) ? px_longa : px_curta;
     if (i == 0)
       inicio_da_a = x;
-    if (px >= x && (px < x + largura_px || k == 3)) {
+    if (ao_longo >= x && (ao_longo < x + largura_px || k == 3)) {
       parede = i;
       inicio = x;
     }
     x += largura_px;
   }
 
-  if (de_cima < px_altura && px >= x) {
+  if (de_cima < px_altura && ao_longo >= x) {
     throughput = color(0.0);
   }
   else if (de_cima < px_altura) {
     float largura_px = (parede % 2 == 0) ? px_longa : px_curta;
     int segue = (parede == 0) ? a_camera : (parede == 1) ? b_camera : (parede == 2) ? c_camera : d_camera;
     if (segue == 1) {
-      float u = (px - inicio) / largura_px;
+      float u = (ao_longo - inicio) / largura_px;
       float v = 1.0 - de_cima / px_altura;
       if (parede == 0)
         ARTIST_RAY(a, u, v, largura_px, px_altura);
@@ -149,19 +159,19 @@ shader camera(float comprimento = 10.0 [[ string help = "Comprimento das paredes
     }
     float v = (altura_desenhada - olho_desenhado) - de_cima / px_altura * altura_desenhada;
     if (parede == 0) {
-      float u = ((px - inicio) / px_longa - 0.5) * comprimento;
+      float u = ((ao_longo - inicio) / px_longa - 0.5) * comprimento;
       d = vector(largura / 2.0, -u, v);
     }
     else if (parede == 1) {
-      float u = ((px - inicio) / px_curta - 0.5) * largura;
+      float u = ((ao_longo - inicio) / px_curta - 0.5) * largura;
       d = vector(-u, -comprimento / 2.0, v);
     }
     else if (parede == 2) {
-      float u = ((px - inicio) / px_longa - 0.5) * comprimento;
+      float u = ((ao_longo - inicio) / px_longa - 0.5) * comprimento;
       d = vector(-largura / 2.0, u, v);
     }
     else {
-      float u = ((px - inicio) / px_curta - 0.5) * largura;
+      float u = ((ao_longo - inicio) / px_curta - 0.5) * largura;
       d = vector(u, comprimento / 2.0, v);
     }
   }

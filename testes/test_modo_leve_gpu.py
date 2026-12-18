@@ -6,8 +6,11 @@ from pathlib import Path
 import pytest
 
 RAIZ = Path(__file__).resolve().parent.parent
-if str(RAIZ) not in sys.path:
-    sys.path.insert(0, str(RAIZ))
+# The repository root is the add-on package, whose __init__.py only imports inside Blender: register it as a bare package
+# so motor_gpu's relative imports resolve without running __init__.py (and without an installed copy, as on CI).
+_PACOTE = types.ModuleType("sala_imersiva_complemento")
+_PACOTE.__path__ = [str(RAIZ)]
+sys.modules["sala_imersiva_complemento"] = _PACOTE
 
 from sala_imersiva_complemento import dados  # noqa: E402
 

@@ -118,6 +118,16 @@ def renderizar_a_fita(cena: bpy.types.Scene) -> bpy.types.Image:
     return imagem
 
 
+def conferencia_rapida_gpu(cena: bpy.types.Scene) -> bpy.types.Image:
+    """Renders the room strip locally with the GPU point renderer (`SALA_GPU_PONTOS`) and restores the scene's engine."""
+    motor_anterior = cena.render.engine
+    cena.render.engine = "SALA_GPU_PONTOS"
+    try:
+        return renderizar_a_fita(cena)
+    finally:
+        cena.render.engine = motor_anterior
+
+
 def mostrar(contexto: bpy.types.Context, imagem: bpy.types.Image) -> None:
     """Nos Image Editors da tela, menos a Sala e a Fita ao vivo."""
     for area in contexto.screen.areas:
@@ -161,6 +171,21 @@ class SALA_OT_renderizar_fita(bpy.types.Operator):
     def execute(self, contexto: bpy.types.Context) -> set[str]:
         try:
             imagem = renderizar_a_fita(contexto.scene)
+        except RuntimeError as erro:
+            self.report({"ERROR"}, str(erro))
+            return {"CANCELLED"}
+        mostrar(contexto, imagem)
+        return {"FINISHED"}
+
+
+class SALA_OT_conferencia_rapida_gpu(bpy.types.Operator):
+    bl_idname = "sala.conferencia_rapida_gpu"
+    bl_label = "Conferência rápida (GPU)"
+    bl_description = "Renderiza a fita localmente pelo Aracaty (motor em GPU) sem alterar o motor da cena"
+
+    def execute(self, contexto: bpy.types.Context) -> set[str]:
+        try:
+            imagem = conferencia_rapida_gpu(contexto.scene)
         except RuntimeError as erro:
             self.report({"ERROR"}, str(erro))
             return {"CANCELLED"}
@@ -224,6 +249,7 @@ class SALA_PT_render(bpy.types.Panel):
         layout = self.layout
         layout.prop(contexto.scene.render_da_sala, "escala")
         layout.operator(SALA_OT_renderizar_fita.bl_idname, icon="RENDER_STILL")
+        layout.operator(SALA_OT_conferencia_rapida_gpu.bl_idname, icon="SHADING_RENDERED")
         layout.operator(SALA_OT_olhar_do_ponto_de_vista.bl_idname, icon="CAMERA_DATA")
         try:
             cameras = visor.cameras_da_sala(visor.sala_do_visor(contexto.scene))
@@ -249,8 +275,8 @@ class SALA_PT_render_na_imagem(bpy.types.Panel):
         self.layout.operator(SALA_OT_renderizar_fita.bl_idname, icon="RENDER_STILL")
 
 
-CLASSES = (RenderDaSala, SALA_OT_renderizar_fita, SALA_OT_olhar_pela_superficie, SALA_OT_olhar_do_ponto_de_vista,
-           SALA_PT_render, SALA_PT_render_na_imagem)
+CLASSES = (RenderDaSala, SALA_OT_renderizar_fita, SALA_OT_conferencia_rapida_gpu, SALA_OT_olhar_pela_superficie,
+           SALA_OT_olhar_do_ponto_de_vista, SALA_PT_render, SALA_PT_render_na_imagem)
 
 
 def register() -> None:

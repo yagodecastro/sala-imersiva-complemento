@@ -391,8 +391,11 @@ def sala(arquivo: Path = ARQUIVO_DA_SALA) -> Sala:
     altura_das_paredes = paredes[0].altura_px
     sob = next(w for w in paredes if w.nome == topo)
     nome, largura, altura = medidas[-1]
-    largura_px = _para_cima(round(largura * densidade), multiplo)
-    altura_px = _para_cima(round(altura * densidade), multiplo)
+    densidade_do_piso = float(p["pixels_por_metro"])
+    if densidade_do_piso <= 0:
+        raise ValueError(f"sala.json: piso.pixels_por_metro precisa ser positivo; veio {densidade_do_piso}")
+    largura_px = _para_cima(round(largura * densidade_do_piso), multiplo)
+    altura_px = _para_cima(round(altura * densidade_do_piso), multiplo)
     largura_do_master = max(largura_da_fita, largura_px)
     x_do_piso = _x_do_piso(sob.x_px, sob.largura_px, largura_px, largura_do_master)
     piso = Superficie(nome, x_do_piso, altura_das_paredes, largura_px, altura_px, largura, altura)

@@ -33,3 +33,15 @@ def test_indice_guardado_pelo_visor_conta_a_partir_da_primeira_parede_de_partida
     ordem = [p.nome for p in SALA.paredes_da_fita(visor.primeira_parede_da_fita)]
     assert [SALA.primeira_pelo_indice(visor.primeira_parede_da_fita, i) for i in range(len(ordem))] == ordem
     assert SALA.primeira_pelo_indice(visor.primeira_parede_da_fita, 0) == visor.primeira_parede_da_fita
+
+
+def test_o_piso_sai_na_densidade_dele_e_as_paredes_na_delas() -> None:
+    """The floor projectors show fewer pixels per metre than the wall ones, so the floor has its own density in sala.json
+    (`piso.pixels_por_metro`) and the walls keep `pixels_por_metro`; each size rounds up to `multiplo_do_master`."""
+    import json
+    tabela = json.loads((Path(__file__).parent.parent / "sala.json").read_text(encoding="utf-8"))
+    m = SALA.multiplo_do_master
+    piso = SALA.piso
+    assert 0 <= piso.largura_px - round(piso.largura_m * tabela["piso"]["pixels_por_metro"]) < m
+    assert 0 <= piso.altura_px - round(piso.altura_m * tabela["piso"]["pixels_por_metro"]) < m
+    assert SALA.paredes[0].altura_px - round(tabela["altura_da_projecao_m"] * tabela["pixels_por_metro"]) < m

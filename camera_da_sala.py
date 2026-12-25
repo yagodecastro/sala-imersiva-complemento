@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -68,6 +68,16 @@ def valores_da_sala(sala: Sala, primeira: str) -> dict[str, float | int]:
 
 def eh_da_sala(dados: bpy.types.Camera) -> bool:
     return dados.type == "CUSTOM" and all(p in dados.cycles_custom for p in PARAMETROS_DO_ARTISTA)
+
+
+def is_immersive(camera: bpy.types.Object, surface_property: str, *, source_type: str = "",
+                 declared: Collection[str] = ()) -> bool:
+    """Whether what `camera` draws is the room around the audience (screens A to E), not an ordinary shot: the room camera,
+    a surface camera of a Sala (it has `surface_property`), a source drawn as IMERSIVA (`source_type`, fontes.py), or a
+    camera made by hand for a wall, which only its take knows about and names in `declared`."""
+    if source_type == "IMERSIVA" or camera.name in declared:
+        return True
+    return camera.type == "CAMERA" and (eh_da_sala(camera.data) or surface_property in camera)
 
 
 def _da_sala_debaixo(ativa: bpy.types.Object) -> tuple[bpy.types.Object, list[bpy.types.Object]]:

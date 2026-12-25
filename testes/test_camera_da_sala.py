@@ -53,6 +53,10 @@ class ObjetoFalso:
     data: DadosFalsos | None = None
     parent: "ObjetoFalso | None" = None
     filhos: list["ObjetoFalso"] = field(default_factory=list)
+    properties: set[str] = field(default_factory=set)
+
+    def __contains__(self, name: str) -> bool:
+        return name in self.properties
 
     @property
     def children_recursive(self) -> list["ObjetoFalso"]:
@@ -182,3 +186,18 @@ def test_horizonte_da_inclinacao_com_a_sala_do_projeto() -> None:
 def test_partida_vem_do_montagem_json() -> None:
     p = camera_da_sala.partida()
     assert set(p) == {"alongamento", "perto", "aproximacao"}
+
+
+def test_room_cameras_and_surface_cameras_are_immersive() -> None:
+    surface = camera_da_tela("Wall A")
+    surface.properties.add("superficie_da_sala")
+    assert camera_da_sala.is_immersive(camera_inteira("Room"), "superficie_da_sala")
+    assert camera_da_sala.is_immersive(surface, "superficie_da_sala")
+
+
+def test_a_hand_made_camera_is_immersive_only_when_declared_or_drawn_as_immersive() -> None:
+    camera = camera_da_tela("CAM_wall")
+    assert not camera_da_sala.is_immersive(camera, "superficie_da_sala")
+    assert camera_da_sala.is_immersive(camera, "superficie_da_sala", declared=["CAM_wall"])
+    assert camera_da_sala.is_immersive(camera, "superficie_da_sala", source_type="IMERSIVA")
+    assert not camera_da_sala.is_immersive(camera, "superficie_da_sala", source_type="CAMERA_PROPRIA")

@@ -3,6 +3,7 @@ por exemplo) lerem os mesmos arquivos."""
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 ARQUIVO = Path(__file__).resolve().parent / "dados.json"
 ARQUIVO_DA_SALA = Path(__file__).resolve().parent / "sala.json"
@@ -161,6 +162,20 @@ class Porta:
     largura_do_encosto_m: float
 
 
+class SurfaceAxes(NamedTuple):
+    """Where a camera at the centre of the room looks to draw a surface (`forward`) and the right and top of its image, in
+    the room camera's space: x towards the first wall of sala.json, z up."""
+    forward: tuple[int, int, int]
+    right: tuple[int, int, int]
+    up: tuple[int, int, int]
+
+
+# The four walls in the order of sala.json, then the floor, as sala_camera.osl draws them.
+WALL_AXES = (SurfaceAxes((1, 0, 0), (0, -1, 0), (0, 0, 1)), SurfaceAxes((0, -1, 0), (-1, 0, 0), (0, 0, 1)),
+             SurfaceAxes((-1, 0, 0), (0, 1, 0), (0, 0, 1)), SurfaceAxes((0, 1, 0), (1, 0, 0), (0, 0, 1)))
+FLOOR_AXES = SurfaceAxes((0, 0, -1), (0, -1, 0), (1, 0, 0))
+
+
 @dataclass(frozen=True)
 class Sala:
     composicao: tuple[int, int]      # o tamanho do master, em pixels
@@ -235,6 +250,12 @@ class Sala:
         x_do_piso = _x_do_piso(x_da_parede, largura_da_parede, self.piso.largura_px, self.composicao[0])
         lugares[self.piso.nome] = (x_do_piso, altura_das_paredes, self.piso.largura_px, self.piso.altura_px)
         return lugares
+
+    def surface_axes(self) -> dict[str, SurfaceAxes]:
+        """The axes of each surface: the walls in the order of sala.json and, last, the floor."""
+        if len(self.paredes) != len(WALL_AXES):
+            raise ValueError(f"a câmera da sala inteira desenha quatro paredes; o sala.json tem {len(self.paredes)}")
+        return {**{p.nome: axes for p, axes in zip(self.paredes, WALL_AXES)}, self.piso.nome: FLOOR_AXES}
 
     def superficie(self, nome: str) -> Superficie:
         for s in (*self.paredes, self.piso):

@@ -187,14 +187,21 @@ def enquadramentos(sala: Sala, parametros: dict[str, float]) -> dict[str, tuple[
     meio = altura_desenhada / 2 - olho_desenhado
     meia_altura = Vector((0.0, 0.0, altura_desenhada / 2))
     ap = parametros["aproximacao"]
-    # O centro de cada plano e os vetores do centro à borda direita e à de cima, como o OSL os calcula.
-    planos = {
-        sala.paredes[0].nome: (Vector((largura / 2 * ap, 0.0, meio)), Vector((0.0, -comprimento / 2, 0.0)), meia_altura),
-        sala.paredes[1].nome: (Vector((0.0, -comprimento / 2 * ap, meio)), Vector((-largura / 2, 0.0, 0.0)), meia_altura),
-        sala.paredes[2].nome: (Vector((-largura / 2 * ap, 0.0, meio)), Vector((0.0, comprimento / 2, 0.0)), meia_altura),
-        sala.paredes[3].nome: (Vector((0.0, comprimento / 2 * ap, meio)), Vector((largura / 2, 0.0, 0.0)), meia_altura),
-        sala.piso.nome: (Vector((0.0, 0.0, -olho_desenhado * ap)), Vector((0.0, -comprimento / 2, 0.0)), Vector((largura / 2, 0.0, 0.0))),
-    }
+    # O centro de cada plano e os vetores do centro à borda direita e à de cima, como o OSL os calcula. Os eixos de cada
+    # superfície vêm da sala (dados.Sala.surface_axes).
+    distancias = (largura / 2, comprimento / 2, largura / 2, comprimento / 2)
+    meias_larguras = (comprimento / 2, largura / 2, comprimento / 2, largura / 2)
+    eixos = sala.surface_axes()
+
+    def ao_longo(eixo: tuple[int, int, int], comprimento_m: float, altura_m: float = 0.0) -> Vector:
+        return Vector((eixo[0] * comprimento_m, eixo[1] * comprimento_m, eixo[2] * comprimento_m + altura_m))
+
+    planos = {parede.nome: (ao_longo(eixos[parede.nome].forward, distancia_da_parede * ap, meio),
+                            ao_longo(eixos[parede.nome].right, meia_largura), meia_altura)
+              for parede, distancia_da_parede, meia_largura in zip(sala.paredes, distancias, meias_larguras)}
+    do_piso = eixos[sala.piso.nome]
+    planos[sala.piso.nome] = (ao_longo(do_piso.forward, olho_desenhado * ap), ao_longo(do_piso.right, comprimento / 2),
+                              ao_longo(do_piso.up, largura / 2))
     olho = Matrix.Translation((0.0, 0.0, float(v["olho"])))
     resultado: dict[str, tuple[Matrix, tuple[float, float, float, float]]] = {}
     for nome, (centro, direita, cima) in planos.items():
